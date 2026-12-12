@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { HongKongMap } from './components/HongKongMap'
 import {
   ActivityForm,
@@ -10,18 +10,72 @@ import {
   isSupabaseConfigured,
   lockSite,
 } from './auth/siteAuth'
+import { useLocale } from './i18n/LocaleContext'
 import { activityStore } from './storage'
 import type { DiveActivity, DiveActivityInput } from './types/activity'
 import './App.css'
 
+/** Auto lock after this much idle time (Supabase mode only). */
+const IDLE_LOCK_MS = 30 * 60 * 1000
+
 function App() {
+  const { locale, toggleLocale, t } = useLocale()
   const supabaseMode = isSupabaseConfigured()
   const [authReady, setAuthReady] = useState(!supabaseMode)
   const [unlocked, setUnlocked] = useState(!supabaseMode)
   const [activities, setActivities] = useState<DiveActivity[]>([])
   const [query, setQuery] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
   const [draft, setDraft] = useState<ActivityDraft | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  const idleTimerRef = useRef<number | null>(null)
+
+  const handleLock = useCallback(async () => {
+    if (supabaseMode) {
+      await lockSite()
+    }
+    setUnlocked(false)
+    setActivities([])
+    setDraft(null)
+    setSearchOpen(false)
+    setQuery('')
+  }, [supabaseMode])
+
+  const bumpIdleTimer = useCallback(() => {
+    if (!supabaseMode || !unlocked) return
+    if (idleTimerRef.current != null) {
+      window.clearTimeout(idleTimerRef.current)
+    }
+    idleTimerRef.current = window.setTimeout(() => {
+      void handleLock()
+    }, IDLE_LOCK_MS)
+  }, [supabaseMode, unlocked, handleLock])
+
+  useEffect(() => {
+    if (!supabaseMode || !unlocked) {
+      if (idleTimerRef.current != null) {
+        window.clearTimeout(idleTimerRef.current)
+        idleTimerRef.current = null
+      }
+      return
+    }
+
+    bumpIdleTimer()
+    const events = ['pointerdown', 'keydown', 'touchstart', 'scroll'] as const
+    const onActivity = () => bumpIdleTimer()
+    for (const event of events) {
+      window.addEventListener(event, onActivity, { passive: true })
+    }
+    return () => {
+      for (const event of events) {
+        window.removeEventListener(event, onActivity)
+      }
+      if (idleTimerRef.current != null) {
+        window.clearTimeout(idleTimerRef.current)
+      }
+    }
+  }, [supabaseMode, unlocked, bumpIdleTimer])
 
   useEffect(() => {
     if (!supabaseMode) return
@@ -47,14 +101,18 @@ function App() {
       setActivities(list)
       setLoadError(null)
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Failed to load logs')
+      setLoadError(err instanceof Error ? err.message : t('loadFailed'))
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     if (!unlocked) return
     void refresh()
   }, [unlocked, refresh])
+
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus()
+  }, [searchOpen])
 
   const visibleActivities = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -95,17 +153,10 @@ function App() {
     await refresh()
   }
 
-  async function handleLock() {
-    await lockSite()
-    setUnlocked(false)
-    setActivities([])
-    setDraft(null)
-  }
-
   if (!authReady) {
     return (
       <div className="app app-loading">
-        <p>Loading…</p>
+        <p>{t('loading')}</p>
       </div>
     )
   }
@@ -114,53 +165,81 @@ function App() {
     return <PasswordGate onUnlocked={() => setUnlocked(true)} />
   }
 
+  const filterActive = query.trim().length > 0
+
   return (
-    <div className="app">
-      <header className="app-header">
-        <div className="app-header-top">
-          <div>
-            <h1>Ghost Diving</h1>
-            <p>
-              Hong Kong dive sites — tap map to log
-              {!supabaseMode && ' (local storage)'}
-            </p>
-          </div>
-          <div className="app-header-actions">
-            <span className="activity-count">
+    <div className="app app-map-only">
+      <main className="app-map">
+        <div className="map-fab-stack map-fab-stack-left">
+          <button
+            type="button"
+            className={`map-fab${searchOpen || filterActive ? ' is-on' : ''}`}
+            aria-expanded={searchOpen}
+            aria-label={t('searchAria')}
+            onClick={() => setSearchOpen((v) => !v)}
+          >
+            {t('search')}
+          </button>
+          <button
+            type="button"
+            className="map-fab"
+            aria-label={t('langAria')}
+            onClick={toggleLocale}
+          >
+            {locale === 'en' ? t('langSwitchToZh') : t('langSwitchToEn')}
+          </button>
+        </div>
+
+        {searchOpen && (
+          <div className="map-search-panel">
+            <label className="map-search-field">
+              <span className="visually-hidden">{t('searchAria')}</span>
+              <input
+                ref={searchInputRef}
+                type="search"
+                placeholder={t('searchPlaceholder')}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </label>
+            <p className="map-search-count">
               {visibleActivities.length}
-              {query.trim() ? ` / ${activities.length}` : ''} logs
-            </span>
-            {supabaseMode && (
-              <button type="button" className="lock-btn" onClick={handleLock}>
-                Lock
+              {filterActive ? ` / ${activities.length}` : ''} {t('logs')}
+            </p>
+            {filterActive && (
+              <button
+                type="button"
+                className="map-fab map-fab-inline"
+                onClick={() => setQuery('')}
+              >
+                {t('clearSearch')}
               </button>
             )}
+            <button
+              type="button"
+              className="map-fab map-fab-inline"
+              aria-label={t('closeSearch')}
+              onClick={() => setSearchOpen(false)}
+            >
+              ×
+            </button>
           </div>
-        </div>
-        <label className="search-field">
-          <span className="visually-hidden">Search activities</span>
-          <input
-            type="search"
-            placeholder="Search date, people, weather, notes…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
-        {loadError && <p className="header-error">{loadError}</p>}
-      </header>
+        )}
 
-      <main className="app-map">
+        {loadError && <p className="map-error">{loadError}</p>}
+
         <HongKongMap
           activities={visibleActivities}
           onMapClick={handleMapClick}
           onMarkerClick={handleMarkerClick}
         />
+
         {draft && (
           <>
             <button
               type="button"
               className="activity-backdrop"
-              aria-label="Close form"
+              aria-label={t('closeForm')}
               onClick={() => setDraft(null)}
             />
             <ActivityForm

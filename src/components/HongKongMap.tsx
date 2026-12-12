@@ -7,6 +7,7 @@ import {
 } from 'react-leaflet'
 import type { LatLngExpression, LatLngBoundsExpression } from 'leaflet'
 import type { DiveActivity } from '../types/activity'
+import { useLocale } from '../i18n/LocaleContext'
 import { MapClickHandler } from './MapClickHandler'
 import { setupLeafletDefaultIcon } from '../leafletIcon'
 import 'leaflet/dist/leaflet.css'
@@ -43,18 +44,21 @@ export function HongKongMap({
   onMapClick,
   onMarkerClick,
 }: HongKongMapProps) {
+  const { t } = useLocale()
   const [showDepth, setShowDepth] = useState(false)
 
   return (
     <div className="map-shell">
-      <button
-        type="button"
-        className={`depth-toggle${showDepth ? ' is-on' : ''}`}
-        aria-pressed={showDepth}
-        onClick={() => setShowDepth((v) => !v)}
-      >
-        {showDepth ? 'Hide sea depth' : 'Show sea depth'}
-      </button>
+      <div className="map-fab-stack map-fab-stack-right">
+        <button
+          type="button"
+          className={`map-fab${showDepth ? ' is-on' : ''}`}
+          aria-pressed={showDepth}
+          onClick={() => setShowDepth((v) => !v)}
+        >
+          {showDepth ? t('hideDepth') : t('showDepth')}
+        </button>
+      </div>
 
       <MapContainer
         center={HK_CENTER}
