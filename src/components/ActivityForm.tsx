@@ -10,6 +10,7 @@ import {
   MAX_PHOTOS_PER_ACTIVITY,
 } from '../photos/compress'
 import type { DiveActivity, DiveActivityInput } from '../types/activity'
+import { BottomSheet } from './BottomSheet'
 
 export type ActivityDraft = {
   lat: number
@@ -334,8 +335,11 @@ export function ActivityForm({
   const canAddMore = !readOnly && photos.length < MAX_PHOTOS_PER_ACTIVITY
 
   return (
-    <div className="activity-sheet" role="dialog" aria-modal="true">
-      <div className="activity-sheet-handle" aria-hidden />
+    <BottomSheet
+      className="activity-sheet"
+      initialSnap={readOnly ? 'mid' : 'peek'}
+    >
+      <div role="dialog" aria-modal="true" className="sheet-dialog-body">
       <header className="activity-sheet-header">
         <div>
           <h2>
@@ -633,6 +637,7 @@ export function ActivityForm({
           </button>
         </div>
       )}
-    </div>
+      </div>
+    </BottomSheet>
   )
 }

@@ -11,6 +11,7 @@ import {
   type DayForecast,
   type WeatherBundle,
 } from '../weather/hko'
+import { BottomSheet } from './BottomSheet'
 
 const TIDE_STATION_KEY = 'ghost-diving-tide-station'
 const DIVE_AREA_KEY = 'ghost-diving-dive-area'
@@ -187,8 +188,8 @@ export function WeatherPanel({ onClose }: WeatherPanelProps) {
   const areaLabel = locale === 'zh-Hant' ? area.labelZh : area.labelEn
 
   return (
-    <div className="weather-sheet" role="dialog" aria-modal="true">
-      <div className="activity-sheet-handle" aria-hidden />
+    <BottomSheet className="weather-sheet" initialSnap="mid">
+      <div role="dialog" aria-modal="true" className="sheet-dialog-body">
       <header className="activity-sheet-header">
         <div>
           <h2>{t('weatherTitle')}</h2>
@@ -339,6 +340,7 @@ export function WeatherPanel({ onClose }: WeatherPanelProps) {
           </>
         )}
       </div>
-    </div>
+      </div>
+    </BottomSheet>
   )
 }
