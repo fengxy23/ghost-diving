@@ -13,6 +13,8 @@ type ActivityFormProps = {
   onSave: (input: DiveActivityInput) => Promise<void>
   onDelete?: (id: string) => Promise<void>
   onClose: () => void
+  /** When true, fields are view-only (no save/delete). */
+  readOnly?: boolean
 }
 
 function todayIsoDate(): string {
@@ -40,6 +42,7 @@ export function ActivityForm({
   onSave,
   onDelete,
   onClose,
+  readOnly = false,
 }: ActivityFormProps) {
   const { t } = useLocale()
   const existing = draft.activity
@@ -55,7 +58,9 @@ export function ActivityForm({
     existing?.visibilityM != null ? String(existing.visibilityM) : '',
   )
   const [weather, setWeather] = useState(existing?.weather ?? '')
-  const [netKg, setNetKg] = useState(existing ? String(existing.netKg) : '0')
+  const [netKg, setNetKg] = useState(
+    existing ? String(existing.netKg) : '0',
+  )
   const [debrisKg, setDebrisKg] = useState(
     existing ? String(existing.debrisKg) : '0',
   )
@@ -82,6 +87,7 @@ export function ActivityForm({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    if (readOnly) return
     setSaving(true)
     setError(null)
     try {
@@ -101,14 +107,14 @@ export function ActivityForm({
       })
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('saveFailed'))
+      setError(err instanceof Error ? err.message : 'Failed to save')
     } finally {
       setSaving(false)
     }
   }
 
   async function handleDelete() {
-    if (!existing || !onDelete) return
+    if (readOnly || !existing || !onDelete) return
     if (!window.confirm(t('deleteConfirm'))) return
     setSaving(true)
     setError(null)
@@ -116,7 +122,7 @@ export function ActivityForm({
       await onDelete(existing.id)
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('deleteFailed'))
+      setError(err instanceof Error ? err.message : 'Failed to delete')
     } finally {
       setSaving(false)
     }
@@ -124,12 +130,20 @@ export function ActivityForm({
 
   return (
     <div className="activity-sheet" role="dialog" aria-modal="true">
+      <div className="activity-sheet-handle" aria-hidden />
       <header className="activity-sheet-header">
-        <div className="activity-sheet-title">
-          <h2>{isEdit ? t('editLog') : t('newLog')}</h2>
-          <span className="activity-coords">
-            {draft.lat.toFixed(4)}, {draft.lng.toFixed(4)}
-          </span>
+        <div>
+          <h2>
+            {readOnly
+              ? t('diveLog')
+              : isEdit
+                ? t('editDiveLog')
+                : t('newDiveLog')}
+          </h2>
+          <p className="activity-coords">
+            {draft.lat.toFixed(5)}, {draft.lng.toFixed(5)}
+            {readOnly ? ` · ${t('viewOnly')}` : ''}
+          </p>
         </div>
         <button
           type="button"
@@ -142,51 +156,54 @@ export function ActivityForm({
       </header>
 
       <form className="activity-form" onSubmit={handleSubmit}>
-        <div className="activity-grid">
-          <label className="span-2">
-            {t('date')}
-            <input
-              type="date"
-              required
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          </label>
+        <label>
+          {t('date')}
+          <input
+            type="date"
+            required
+            value={date}
+            disabled={readOnly}
+            onChange={(e) => setDate(e.target.value)}
+          />
+        </label>
 
-          <label className="span-2">
-            {t('people')}
-            <input
-              type="text"
-              placeholder={t('peoplePlaceholder')}
-              value={people}
-              onChange={(e) => setPeople(e.target.value)}
-            />
-          </label>
+        <label>
+          {t('people')}
+          <input
+            type="text"
+            placeholder={t('peoplePlaceholder')}
+            value={people}
+            disabled={readOnly}
+            onChange={(e) => setPeople(e.target.value)}
+          />
+        </label>
 
+        <fieldset className="activity-fieldset" disabled={readOnly}>
+          <legend>{t('waterConditions')}</legend>
+          <div className="activity-row">
+            <label>
+              {t('tempC')}
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.1"
+                value={waterTempC}
+                onChange={(e) => setWaterTempC(e.target.value)}
+              />
+            </label>
+            <label>
+              {t('visibilityM')}
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.1"
+                min="0"
+                value={visibilityM}
+                onChange={(e) => setVisibilityM(e.target.value)}
+              />
+            </label>
+          </div>
           <label>
-            {t('tempC')}
-            <input
-              type="number"
-              inputMode="decimal"
-              step="0.1"
-              value={waterTempC}
-              onChange={(e) => setWaterTempC(e.target.value)}
-            />
-          </label>
-
-          <label>
-            {t('visibilityM')}
-            <input
-              type="number"
-              inputMode="decimal"
-              step="0.1"
-              min="0"
-              value={visibilityM}
-              onChange={(e) => setVisibilityM(e.target.value)}
-            />
-          </label>
-
-          <label className="span-2">
             {t('current')}
             <input
               type="text"
@@ -195,73 +212,87 @@ export function ActivityForm({
               onChange={(e) => setCurrent(e.target.value)}
             />
           </label>
+        </fieldset>
 
-          <label className="span-2">
-            {t('weather')}
-            <input
-              type="text"
-              placeholder={t('weatherPlaceholder')}
-              value={weather}
-              onChange={(e) => setWeather(e.target.value)}
-            />
-          </label>
+        <label>
+          {t('weather')}
+          <input
+            type="text"
+            placeholder={t('weatherPlaceholder')}
+            value={weather}
+            disabled={readOnly}
+            onChange={(e) => setWeather(e.target.value)}
+          />
+        </label>
 
-          <label>
-            {t('netKg')}
-            <input
-              type="number"
-              inputMode="decimal"
-              step="0.1"
-              min="0"
-              required
-              value={netKg}
-              onChange={(e) => setNetKg(e.target.value)}
-            />
-          </label>
+        <fieldset className="activity-fieldset" disabled={readOnly}>
+          <legend>{t('collected')}</legend>
+          <div className="activity-row">
+            <label>
+              {t('ghostNetKg')}
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.1"
+                min="0"
+                required
+                value={netKg}
+                onChange={(e) => setNetKg(e.target.value)}
+              />
+            </label>
+            <label>
+              {t('otherDebrisKg')}
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.1"
+                min="0"
+                required
+                value={debrisKg}
+                onChange={(e) => setDebrisKg(e.target.value)}
+              />
+            </label>
+          </div>
+        </fieldset>
 
-          <label>
-            {t('debrisKg')}
-            <input
-              type="number"
-              inputMode="decimal"
-              step="0.1"
-              min="0"
-              required
-              value={debrisKg}
-              onChange={(e) => setDebrisKg(e.target.value)}
-            />
-          </label>
-
-          <label className="span-2">
-            {t('notes')}
-            <input
-              type="text"
-              placeholder={t('notesPlaceholder')}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
-          </label>
-        </div>
+        <label>
+          {t('notes')}
+          <textarea
+            rows={3}
+            placeholder={t('notesPlaceholder')}
+            value={notes}
+            disabled={readOnly}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+        </label>
 
         {error && <p className="activity-error">{error}</p>}
 
         <div className="activity-actions">
-          {isEdit && onDelete && (
-            <button
-              type="button"
-              className="btn-danger"
-              onClick={handleDelete}
-              disabled={saving}
-            >
-              {t('delete')}
+          {readOnly ? (
+            <button type="button" className="btn-primary" onClick={onClose}>
+              {t('close')}
             </button>
+          ) : (
+            <>
+              {isEdit && onDelete && (
+                <button
+                  type="button"
+                  className="btn-danger"
+                  onClick={handleDelete}
+                  disabled={saving}
+                >
+                  {t('delete')}
+                </button>
+              )}
+              <button type="button" className="btn-secondary" onClick={onClose}>
+                {t('cancel')}
+              </button>
+              <button type="submit" className="btn-primary" disabled={saving}>
+                {saving ? t('saving') : t('save')}
+              </button>
+            </>
           )}
-          <button type="button" className="btn-secondary" onClick={onClose}>
-            {t('cancel')}
-          </button>
-          <button type="submit" className="btn-primary" disabled={saving}>
-            {saving ? t('saving') : t('save')}
-          </button>
         </div>
       </form>
     </div>
