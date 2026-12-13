@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useLocale } from '../i18n/LocaleContext'
 import {
+  DIVE_AREAS,
   TIDE_STATIONS,
   diveCueFromDay,
   fetchWeatherBundle,
   formatTideTimeDisplay,
+  getDiveArea,
   weatherIconUrl,
   type DayForecast,
   type WeatherBundle,
 } from '../weather/hko'
 
 const TIDE_STATION_KEY = 'ghost-diving-tide-station'
+const DIVE_AREA_KEY = 'ghost-diving-dive-area'
 
 type WeatherPanelProps = {
   onClose: () => void
@@ -23,7 +26,23 @@ function readTideStation(): string {
   } catch {
     /* ignore */
   }
-  return 'CCH'
+  return 'TMW'
+}
+
+function readDiveAreaId(): string {
+  try {
+    const stored = localStorage.getItem(DIVE_AREA_KEY)
+    if (stored && DIVE_AREAS.some((a) => a.id === stored)) return stored
+  } catch {
+    /* ignore */
+  }
+  return 'sai-kung'
+}
+
+function formatRainMm(mm: number | null): string {
+  if (mm == null) return '—'
+  if (mm <= 0) return '0 mm'
+  return `${mm} mm`
 }
 
 function DayCard({
@@ -97,7 +116,8 @@ function DayCard({
                         ? t('weatherTideHigh')
                         : t('weatherTideLow')}
                     </span>
-                    {formatTideTimeDisplay(tide.time)} · {tide.heightM.toFixed(2)} m
+                    {formatTideTimeDisplay(tide.time)} · {tide.heightM.toFixed(2)}{' '}
+                    m
                   </li>
                 ))}
               </ul>
@@ -111,6 +131,7 @@ function DayCard({
 
 export function WeatherPanel({ onClose }: WeatherPanelProps) {
   const { t, locale } = useLocale()
+  const [diveAreaId, setDiveAreaId] = useState(readDiveAreaId)
   const [station, setStation] = useState(readTideStation)
   const [bundle, setBundle] = useState<WeatherBundle | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -123,6 +144,7 @@ export function WeatherPanel({ onClose }: WeatherPanelProps) {
       const data = await fetchWeatherBundle({
         lang: locale === 'zh-Hant' ? 'tc' : 'en',
         tideStation: station,
+        diveAreaId,
         days: 7,
       })
       setBundle(data)
@@ -132,11 +154,23 @@ export function WeatherPanel({ onClose }: WeatherPanelProps) {
     } finally {
       setLoading(false)
     }
-  }, [locale, station, t])
+  }, [locale, station, diveAreaId, t])
 
   useEffect(() => {
     void load()
   }, [load])
+
+  function handleDiveAreaChange(id: string) {
+    setDiveAreaId(id)
+    const area = getDiveArea(id)
+    setStation(area.defaultTideStation)
+    try {
+      localStorage.setItem(DIVE_AREA_KEY, id)
+      localStorage.setItem(TIDE_STATION_KEY, area.defaultTideStation)
+    } catch {
+      /* ignore */
+    }
+  }
 
   function handleStationChange(code: string) {
     setStation(code)
@@ -149,6 +183,8 @@ export function WeatherPanel({ onClose }: WeatherPanelProps) {
 
   const today = bundle?.days[0]
   const rest = bundle?.days.slice(1) ?? []
+  const area = getDiveArea(diveAreaId)
+  const areaLabel = locale === 'zh-Hant' ? area.labelZh : area.labelEn
 
   return (
     <div className="weather-sheet" role="dialog" aria-modal="true">
@@ -170,6 +206,20 @@ export function WeatherPanel({ onClose }: WeatherPanelProps) {
 
       <div className="weather-body">
         <label className="wx-station">
+          {t('weatherDiveArea')}
+          <select
+            value={diveAreaId}
+            onChange={(e) => handleDiveAreaChange(e.target.value)}
+          >
+            {DIVE_AREAS.map((a) => (
+              <option key={a.id} value={a.id}>
+                {locale === 'zh-Hant' ? a.labelZh : a.labelEn}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="wx-station">
           {t('weatherTideStation')}
           <select
             value={station}
@@ -188,7 +238,11 @@ export function WeatherPanel({ onClose }: WeatherPanelProps) {
         {!loading && error && (
           <div className="wx-status wx-status-error">
             <p>{error || t('weatherError')}</p>
-            <button type="button" className="btn-secondary" onClick={() => void load()}>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => void load()}
+            >
               {t('weatherRetry')}
             </button>
           </div>
@@ -196,22 +250,48 @@ export function WeatherPanel({ onClose }: WeatherPanelProps) {
 
         {!loading && bundle && today && (
           <>
-            <section className="wx-briefing">
-              <h3>{t('weatherBriefing')}</h3>
+            <section className="wx-briefing wx-area-now">
+              <h3>
+                {t('weatherAreaNow')} · {areaLabel}
+              </h3>
+              <p className="wx-scope-note">{t('weatherAreaNowNote')}</p>
               <div className="wx-briefing-temps">
-                {bundle.airTempC != null && (
+                {bundle.areaNow.airTempC != null && (
                   <span>
-                    {t('weatherAirTemp')} {bundle.airTempC}°C
-                    {bundle.airTempPlace ? ` · ${bundle.airTempPlace}` : ''}
+                    {t('weatherAirTemp')} {bundle.areaNow.airTempC}°C
+                    {bundle.areaNow.airTempPlace
+                      ? ` · ${bundle.areaNow.airTempPlace}`
+                      : ''}
                   </span>
                 )}
+                <span>
+                  {t('weatherRainLastHour')}{' '}
+                  {formatRainMm(
+                    bundle.areaNow.stationRainMm ??
+                      bundle.areaNow.districtRainMm,
+                  )}
+                  {bundle.areaNow.stationRainPlace ||
+                  bundle.areaNow.districtRainPlace
+                    ? ` · ${
+                        bundle.areaNow.stationRainPlace ??
+                        bundle.areaNow.districtRainPlace
+                      }`
+                    : ''}
+                </span>
                 {bundle.seaTempC != null && (
                   <span>
-                    {t('weatherSeaTemp')} {bundle.seaTempC}°C
-                    {bundle.seaTempPlace ? ` · ${bundle.seaTempPlace}` : ''}
+                    {t('weatherSeaTempHk')} {bundle.seaTempC}°C
+                    {bundle.seaTempPlace
+                      ? ` (${t('weatherSeaTempRef')}: ${bundle.seaTempPlace})`
+                      : ''}
                   </span>
                 )}
               </div>
+            </section>
+
+            <section className="wx-briefing">
+              <h3>{t('weatherBriefingHk')}</h3>
+              <p className="wx-scope-note">{t('weatherHkWideNote')}</p>
               <p>{bundle.todaySummary}</p>
               {bundle.outlook && (
                 <p className="wx-outlook">
@@ -241,6 +321,7 @@ export function WeatherPanel({ onClose }: WeatherPanelProps) {
 
             <section className="wx-next">
               <h3>{t('weatherNextDays')}</h3>
+              <p className="wx-scope-note">{t('weatherHkWideNote')}</p>
               <div className="wx-day-list">
                 {rest.map((day) => (
                   <DayCard key={day.date} day={day} isToday={false} />
