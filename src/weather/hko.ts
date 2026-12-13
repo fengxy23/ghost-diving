@@ -22,6 +22,76 @@ export const TIDE_STATIONS: TideStation[] = [
   { code: 'CLK', labelEn: 'Chek Lap Kok', labelZh: '赤鱲角' },
 ]
 
+/**
+ * Dive areas that can differ in “now” conditions (air temp / recent rain).
+ * Multi-day wind & PSR from HKO remain territory-wide (see WeatherPanel copy).
+ * (Regional OCF station forecasts are not usable from the browser: no CORS.)
+ */
+export type DiveArea = {
+  id: string
+  labelEn: string
+  labelZh: string
+  /** Preferred air-temp places in rhrread (en + tc names). */
+  airTempPlaces: string[]
+  /** hourlyRainfall.php station names. */
+  rainStations: string[]
+  /** rhrread district rainfall places (en + tc). */
+  rainDistricts: string[]
+  defaultTideStation: string
+}
+
+export const DIVE_AREAS: DiveArea[] = [
+  {
+    id: 'sai-kung',
+    labelEn: 'Sai Kung',
+    labelZh: '西貢',
+    airTempPlaces: ['Sai Kung', '西貢', 'Tseung Kwan O', '將軍澳'],
+    rainStations: ['Sai Kung', 'Kau Sai Chau', '西貢', '滘西洲'],
+    rainDistricts: ['Sai Kung', '西貢'],
+    defaultTideStation: 'TMW',
+  },
+  {
+    id: 'cheung-chau',
+    labelEn: 'Cheung Chau',
+    labelZh: '長洲',
+    airTempPlaces: ['Cheung Chau', '長洲'],
+    rainStations: ['Cheung Chau', '長洲'],
+    rainDistricts: ['Islands District', '離島區', '離島'],
+    defaultTideStation: 'CCH',
+  },
+  {
+    id: 'clear-water-bay',
+    labelEn: 'Clear Water Bay / TKO',
+    labelZh: '清水灣／將軍澳',
+    airTempPlaces: ['Tseung Kwan O', '將軍澳', 'Sai Kung', '西貢'],
+    rainStations: ['Tseung Kwan O', 'Sai Kung', '將軍澳', '西貢'],
+    rainDistricts: ['Sai Kung', '西貢'],
+    defaultTideStation: 'TMW',
+  },
+  {
+    id: 'waglan',
+    labelEn: 'Waglan / SE waters',
+    labelZh: '橫瀾／東南水域',
+    airTempPlaces: ['Stanley', '赤柱', 'Wong Chuk Hang', '黃竹坑'],
+    rainStations: ['Stanley', 'Wong Chuk Hang', '赤柱', '黃竹坑'],
+    rainDistricts: ['Southern District', '南區', 'Eastern District', '東區'],
+    defaultTideStation: 'WAG',
+  },
+  {
+    id: 'lantau-north',
+    labelEn: 'North Lantau / Airport',
+    labelZh: '大嶼山北／機場',
+    airTempPlaces: ['Chek Lap Kok', '赤鱲角', 'Tsing Yi', '青衣'],
+    rainStations: ['Hong Kong International Airport', 'Chek Lap Kok', '香港國際機場', '赤鱲角'],
+    rainDistricts: ['Islands District', '離島區', '離島', 'Tsuen Wan', '荃灣'],
+    defaultTideStation: 'CLK',
+  },
+]
+
+export function getDiveArea(id: string): DiveArea {
+  return DIVE_AREAS.find((a) => a.id === id) ?? DIVE_AREAS[0]
+}
+
 export type TideExtreme = {
   time: string // HHMM
   heightM: number
@@ -40,16 +110,29 @@ export type DayForecast = {
   tides: TideExtreme[]
 }
 
+export type AreaNowConditions = {
+  diveAreaId: string
+  airTempC: number | null
+  airTempPlace: string | null
+  /** Past-hour rain at a nearby automatic station, if available. */
+  stationRainMm: number | null
+  stationRainPlace: string | null
+  /** District bulletin rainfall (max mm in past hour). */
+  districtRainMm: number | null
+  districtRainPlace: string | null
+}
+
 export type WeatherBundle = {
   updatedAt: string
   generalSituation: string
   todaySummary: string
   outlook: string
-  airTempC: number | null
-  airTempPlace: string | null
+  /** Territory-wide sea temperature reference from HKO (often North Point). */
   seaTempC: number | null
   seaTempPlace: string | null
   warningTips: string[]
+  /** Site-flavoured “now” readings for the selected dive area. */
+  areaNow: AreaNowConditions
   days: DayForecast[]
 }
 
@@ -81,8 +164,25 @@ type FlwResponse = {
 
 type RhrResponse = {
   temperature?: { data: Array<{ place: string; value: number }> }
+  rainfall?: {
+    data: Array<{
+      place: string
+      max?: number
+      min?: number
+      main?: string
+    }>
+  }
   specialWxTips?: string[]
   updateTime: string
+}
+
+type HourlyRainfallResponse = {
+  hourlyRainfall?: Array<{
+    automaticWeatherStation: string
+    automaticWeatherStationID: string
+    value: string
+    unit: string
+  }>
 }
 
 function ymdFromHko(date: string): string {
@@ -162,29 +262,74 @@ export async function fetchTideMonth(
   return byDay
 }
 
-function pickAirTemp(rhr: RhrResponse): {
-  value: number | null
-  place: string | null
-} {
+function pickByPlaceNames<T extends { place: string }>(
+  list: T[],
+  prefer: string[],
+): T | null {
+  for (const name of prefer) {
+    const hit = list.find(
+      (d) => d.place === name || d.place.includes(name) || name.includes(d.place),
+    )
+    if (hit) return hit
+  }
+  return null
+}
+
+function pickAirTemp(
+  rhr: RhrResponse,
+  prefer: string[],
+): { value: number | null; place: string | null } {
   const list = rhr.temperature?.data ?? []
-  const prefer = [
+  const hit = pickByPlaceNames(list, prefer)
+  if (hit) return { value: hit.value, place: hit.place }
+  const fallback = pickByPlaceNames(list, [
     'Hong Kong Observatory',
     '香港天文台',
-    'Sai Kung',
-    '西貢',
-    'Cheung Chau',
-    '長洲',
     "King's Park",
     '京士柏',
-  ]
-  for (const name of prefer) {
-    const hit = list.find((d) => d.place === name)
-    if (hit) return { value: hit.value, place: hit.place }
-  }
+  ])
+  if (fallback) return { value: fallback.value, place: fallback.place }
   const first = list[0]
   return first
     ? { value: first.value, place: first.place }
     : { value: null, place: null }
+}
+
+function pickDistrictRain(
+  rhr: RhrResponse,
+  prefer: string[],
+): { mm: number | null; place: string | null } {
+  const list = rhr.rainfall?.data ?? []
+  const hit = pickByPlaceNames(list, prefer)
+  if (!hit) return { mm: null, place: null }
+  const mm = hit.max ?? hit.min
+  return {
+    mm: typeof mm === 'number' && Number.isFinite(mm) ? mm : null,
+    place: hit.place,
+  }
+}
+
+function pickStationRain(
+  hourly: HourlyRainfallResponse,
+  prefer: string[],
+): { mm: number | null; place: string | null } {
+  const list = hourly.hourlyRainfall ?? []
+  for (const name of prefer) {
+    const hit = list.find(
+      (d) =>
+        d.automaticWeatherStation === name ||
+        d.automaticWeatherStation.includes(name) ||
+        name.includes(d.automaticWeatherStation),
+    )
+    if (!hit) continue
+    if (hit.value === 'Trace' || hit.value === '微量') {
+      return { mm: 0, place: hit.automaticWeatherStation }
+    }
+    const mm = Number(hit.value)
+    if (!Number.isFinite(mm)) continue
+    return { mm, place: hit.automaticWeatherStation }
+  }
+  return { mm: null, place: null }
 }
 
 /** Soft client cache — HKO publishes no rate limit; avoid repeat hits on reopen. */
@@ -201,18 +346,21 @@ const weatherInflight = new Map<string, Promise<WeatherBundle>>()
 function weatherCacheKey(
   lang: HkoLang,
   tideStation: string,
+  diveAreaId: string,
   days: number,
 ): string {
-  return `${lang}|${tideStation}|${days}`
+  return `${lang}|${tideStation}|${diveAreaId}|${days}`
 }
 
 async function loadWeatherBundle(options: {
   lang: HkoLang
   tideStation: string
+  diveAreaId: string
   days: number
 }): Promise<WeatherBundle> {
   const lang = options.lang
   const dayCount = options.days
+  const area = getDiveArea(options.diveAreaId)
   const now = new Date()
   // HKO times are HKT (UTC+8)
   const hkt = new Date(now.getTime() + 8 * 60 * 60 * 1000)
@@ -222,10 +370,13 @@ async function loadWeatherBundle(options: {
   const nextMonthDate = new Date(Date.UTC(year, month, 1)) // month is 1-based → next month day 1
   const needNextMonth = hkt.getUTCDate() + dayCount > 28
 
-  const [fnd, flw, rhr, tidesThis, tidesNext] = await Promise.all([
+  const [fnd, flw, rhr, hourlyRain, tidesThis, tidesNext] = await Promise.all([
     fetchJson<FndResponse>(`${WEATHER_URL}?dataType=fnd&lang=${lang}`),
     fetchJson<FlwResponse>(`${WEATHER_URL}?dataType=flw&lang=${lang}`),
     fetchJson<RhrResponse>(`${WEATHER_URL}?dataType=rhrread&lang=${lang}`),
+    fetchJson<HourlyRainfallResponse>(
+      `https://data.weather.gov.hk/weatherAPI/opendata/hourlyRainfall.php?lang=${lang}`,
+    ).catch(() => ({ hourlyRainfall: [] }) as HourlyRainfallResponse),
     fetchTideMonth(options.tideStation, year, month, lang),
     needNextMonth
       ? fetchTideMonth(
@@ -237,7 +388,9 @@ async function loadWeatherBundle(options: {
       : Promise.resolve(new Map<number, TideExtreme[]>()),
   ])
 
-  const air = pickAirTemp(rhr)
+  const air = pickAirTemp(rhr, area.airTempPlaces)
+  const stationRain = pickStationRain(hourlyRain, area.rainStations)
+  const districtRain = pickDistrictRain(rhr, area.rainDistricts)
   const forecast = (fnd.weatherForecast ?? []).slice(0, dayCount)
 
   const days: DayForecast[] = forecast.map((d) => {
@@ -269,11 +422,18 @@ async function loadWeatherBundle(options: {
     generalSituation: fnd.generalSituation ?? '',
     todaySummary: flw.forecastDesc ?? '',
     outlook: flw.outlook ?? '',
-    airTempC: air.value,
-    airTempPlace: air.place,
     seaTempC: fnd.seaTemp?.value ?? null,
     seaTempPlace: fnd.seaTemp?.place ?? null,
     warningTips: rhr.specialWxTips ?? [],
+    areaNow: {
+      diveAreaId: area.id,
+      airTempC: air.value,
+      airTempPlace: air.place,
+      stationRainMm: stationRain.mm,
+      stationRainPlace: stationRain.place,
+      districtRainMm: districtRain.mm,
+      districtRainPlace: districtRain.place,
+    },
     days,
   }
 }
@@ -281,11 +441,13 @@ async function loadWeatherBundle(options: {
 export async function fetchWeatherBundle(options: {
   lang: HkoLang
   tideStation: string
+  diveAreaId: string
   days?: number
 }): Promise<WeatherBundle> {
   const lang = options.lang
   const dayCount = options.days ?? 7
-  const key = weatherCacheKey(lang, options.tideStation, dayCount)
+  const diveAreaId = options.diveAreaId
+  const key = weatherCacheKey(lang, options.tideStation, diveAreaId, dayCount)
   const cached = weatherCache.get(key)
   if (cached && cached.expiresAt > Date.now()) {
     return cached.data
@@ -297,6 +459,7 @@ export async function fetchWeatherBundle(options: {
   const request = loadWeatherBundle({
     lang,
     tideStation: options.tideStation,
+    diveAreaId,
     days: dayCount,
   })
     .then((data) => {
