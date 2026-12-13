@@ -331,8 +331,9 @@
   border: none;
   padding: 0;
   margin: 0;
-  background: rgba(8, 20, 32, 0.35);
-  cursor: pointer;
+  background: rgba(8, 20, 32, 0.22);
+  /* Let map receive taps/drags for relocating the pin while the sheet is open. */
+  pointer-events: none;
 }
 
 .activity-sheet {
@@ -384,6 +385,14 @@
   font-size: 0.75rem;
   color: rgba(16, 42, 60, 0.65);
   font-variant-numeric: tabular-nums;
+}
+
+.activity-location-hint {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: rgba(16, 42, 60, 0.6);
 }
 
 .activity-close {

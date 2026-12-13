@@ -154,11 +154,19 @@ function App() {
 
   function handleMapClick(lat: number, lng: number) {
     if (!canEdit) return
-    setDraft({ lat, lng })
+    // While a log sheet is open, tapping the map relocates that draft
+    // instead of starting a brand-new empty form.
+    setDraft((current) =>
+      current ? { ...current, lat, lng } : { lat, lng },
+    )
   }
 
   function handleMarkerClick(activity: DiveActivity) {
     setDraft({ lat: activity.lat, lng: activity.lng, activity })
+  }
+
+  function handleDraftLocationChange(lat: number, lng: number) {
+    setDraft((current) => (current ? { ...current, lat, lng } : current))
   }
 
   async function handleSave(input: DiveActivityInput) {
@@ -215,21 +223,32 @@ function App() {
           onQueryChange={setQuery}
           canEdit={canEdit}
           activityOpen={Boolean(draft)}
+          draftLocation={
+            draft
+              ? {
+                  lat: draft.lat,
+                  lng: draft.lng,
+                  activityId: draft.activity?.id ?? null,
+                }
+              : null
+          }
+          onDraftLocationChange={
+            canEdit && draft ? handleDraftLocationChange : undefined
+          }
           onDismissActivity={() => setDraft(null)}
           onExportLogs={canEdit ? handleExportLogs : undefined}
           onSignOut={supabaseMode ? handleSignOut : undefined}
         />
         {draft && (
           <>
-            <button
-              type="button"
-              className="activity-backdrop"
-              aria-label={t('close')}
-              onClick={() => setDraft(null)}
-            />
+            {/* Visual dim only — keep map interactive so admin can drag/tap to relocate. */}
+            <div className="activity-backdrop" aria-hidden />
             <ActivityForm
               draft={draft}
               readOnly={!canEdit}
+              onLocationChange={
+                canEdit ? handleDraftLocationChange : undefined
+              }
               onSave={handleSave}
               onDelete={
                 canEdit && draft.activity ? handleDelete : undefined
