@@ -68,6 +68,44 @@
   color: #a11;
 }
 
+.password-info {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #0b5a3c;
+}
+
+.auth-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+  padding: 0.2rem;
+  border-radius: 10px;
+  background: rgba(11, 61, 92, 0.08);
+}
+
+.auth-mode-tabs button {
+  border: none;
+  border-radius: 8px;
+  padding: 0.5rem 0.65rem;
+  background: transparent;
+  color: rgba(16, 42, 60, 0.75);
+  font: 600 0.85rem/1.2 'Segoe UI', system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.auth-mode-tabs button.is-active {
+  background: #fff;
+  color: #0b3d5c;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+.user-chip {
+  font: 600 0.7rem/1.2 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
 .app-header-actions {
   display: flex;
   flex-direction: column;

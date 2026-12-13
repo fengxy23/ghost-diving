@@ -12,6 +12,8 @@ type ActivityFormProps = {
   onSave: (input: DiveActivityInput) => Promise<void>
   onDelete?: (id: string) => Promise<void>
   onClose: () => void
+  /** When true, fields are view-only (no save/delete). */
+  readOnly?: boolean
 }
 
 function todayIsoDate(): string {
@@ -39,6 +41,7 @@ export function ActivityForm({
   onSave,
   onDelete,
   onClose,
+  readOnly = false,
 }: ActivityFormProps) {
   const existing = draft.activity
   const isEdit = Boolean(existing)
@@ -82,6 +85,7 @@ export function ActivityForm({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    if (readOnly) return
     setSaving(true)
     setError(null)
     try {
@@ -108,7 +112,7 @@ export function ActivityForm({
   }
 
   async function handleDelete() {
-    if (!existing || !onDelete) return
+    if (readOnly || !existing || !onDelete) return
     if (!window.confirm('Delete this dive activity?')) return
     setSaving(true)
     setError(null)
@@ -127,9 +131,16 @@ export function ActivityForm({
       <div className="activity-sheet-handle" aria-hidden />
       <header className="activity-sheet-header">
         <div>
-          <h2>{isEdit ? 'Edit dive log' : 'New dive log'}</h2>
+          <h2>
+            {readOnly
+              ? 'Dive log'
+              : isEdit
+                ? 'Edit dive log'
+                : 'New dive log'}
+          </h2>
           <p className="activity-coords">
             {draft.lat.toFixed(5)}, {draft.lng.toFixed(5)}
+            {readOnly ? ' · view only' : ''}
           </p>
         </div>
         <button
@@ -149,6 +160,7 @@ export function ActivityForm({
             type="date"
             required
             value={date}
+            disabled={readOnly}
             onChange={(e) => setDate(e.target.value)}
           />
         </label>
@@ -159,11 +171,12 @@ export function ActivityForm({
             type="text"
             placeholder="Team members"
             value={people}
+            disabled={readOnly}
             onChange={(e) => setPeople(e.target.value)}
           />
         </label>
 
-        <fieldset className="activity-fieldset">
+        <fieldset className="activity-fieldset" disabled={readOnly}>
           <legend>Water conditions</legend>
           <div className="activity-row">
             <label>
@@ -205,11 +218,12 @@ export function ActivityForm({
             type="text"
             placeholder="Sunny, cloudy, wind…"
             value={weather}
+            disabled={readOnly}
             onChange={(e) => setWeather(e.target.value)}
           />
         </label>
 
-        <fieldset className="activity-fieldset">
+        <fieldset className="activity-fieldset" disabled={readOnly}>
           <legend>Collected</legend>
           <div className="activity-row">
             <label>
@@ -245,6 +259,7 @@ export function ActivityForm({
             rows={3}
             placeholder="Free-text comments"
             value={notes}
+            disabled={readOnly}
             onChange={(e) => setNotes(e.target.value)}
           />
         </label>
@@ -252,22 +267,30 @@ export function ActivityForm({
         {error && <p className="activity-error">{error}</p>}
 
         <div className="activity-actions">
-          {isEdit && onDelete && (
-            <button
-              type="button"
-              className="btn-danger"
-              onClick={handleDelete}
-              disabled={saving}
-            >
-              Delete
+          {readOnly ? (
+            <button type="button" className="btn-primary" onClick={onClose}>
+              Close
             </button>
+          ) : (
+            <>
+              {isEdit && onDelete && (
+                <button
+                  type="button"
+                  className="btn-danger"
+                  onClick={handleDelete}
+                  disabled={saving}
+                >
+                  Delete
+                </button>
+              )}
+              <button type="button" className="btn-secondary" onClick={onClose}>
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary" disabled={saving}>
+                {saving ? 'Saving…' : 'Save'}
+              </button>
+            </>
           )}
-          <button type="button" className="btn-secondary" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="btn-primary" disabled={saving}>
-            {saving ? 'Saving…' : 'Save'}
-          </button>
         </div>
       </form>
     </div>

@@ -6,7 +6,14 @@ Mobile-friendly map app for logging ghost diving activities around Hong Kong wat
 
 - React + TypeScript (Vite)
 - Leaflet / OpenStreetMap + HK eSeaGo depth charts
-- Storage: `localStorage` (default) or **Supabase** (shared team password)
+- Storage: `localStorage` (default) or **Supabase** (shared cloud logs)
+
+## Roles (Supabase mode)
+
+| Role | Who | Can do |
+|------|-----|--------|
+| **Admin** | Email in `VITE_SITE_EMAIL` / `VITE_ADMIN_EMAIL` (and matching SQL) | Add, edit, delete logs |
+| **Viewer** | Anyone who signs up or signs in with another email | Search and view logs only |
 
 ## Develop (local storage only)
 
@@ -17,57 +24,40 @@ npm run dev
 
 Without Supabase env vars, the app runs unlocked and saves logs in the browser.
 
-## Supabase + shared site password
+## Supabase setup
 
-The team password is **not** hard-coded in the app. It is the password of one shared Auth user. Anyone who knows that password can unlock the map and sync logs.
+### 1. Project + schema
 
-### What you do in Supabase (required)
+1. Create a project at [https://supabase.com/dashboard](https://supabase.com/dashboard)
+2. **SQL Editor** → paste [`supabase/schema.sql`](supabase/schema.sql) → **Run**  
+   (If the table already exists, you can run only [`supabase/rls-admin-viewers.sql`](supabase/rls-admin-viewers.sql) to tighten write policies.)
+3. In that SQL, confirm the admin email inside `is_activities_admin()` matches your admin account (default: `hkghostdiving@gmail.com`).
 
-1. **Create a project** at [https://supabase.com/dashboard](https://supabase.com/dashboard)
+### 2. Auth settings (important)
 
-2. **Run the schema**  
-   Dashboard → **SQL Editor** → New query → paste contents of [`supabase/schema.sql`](supabase/schema.sql) → **Run**
+1. **Authentication → Users** — keep your admin user (`hkghostdiving@gmail.com`) with the password you already set.
+2. **Authentication → Providers → Email** — **enable sign-ups** so visitors can create viewer accounts.
+3. Optional: turn off **Confirm email** (or auto-confirm) if you want sign-up to work without an inbox check.
 
-3. **Create the shared team user**  
-   Dashboard → **Authentication** → **Users** → **Add user**  
-   - Email: e.g. `team@yourdomain.com` (must match `VITE_SITE_EMAIL`)  
-   - Password: this **is** the site entry password — share it only with your team  
-   - Prefer **Auto Confirm User** so you do not need email verification
-
-4. **(Recommended) Turn off public sign-ups**  
-   Authentication → **Providers** → Email → disable **Enable sign ups**  
-   (so strangers cannot register; only your shared user exists)
-
-5. **Copy API keys**  
-   Project Settings → **API**  
-   - Project URL → `VITE_SUPABASE_URL`  
-   - `anon` `public` key → `VITE_SUPABASE_ANON_KEY`
-
-6. **Create env file** in the project root:
+### 3. Env file
 
 ```bash
-copy .env.example .env.local
+cp .env.example .env.local
 ```
-
-Fill in:
 
 ```env
 VITE_SUPABASE_URL=https://xxxx.supabase.co
 VITE_SUPABASE_ANON_KEY=eyJ...
-VITE_SITE_EMAIL=team@yourdomain.com
+VITE_SITE_EMAIL=hkghostdiving@gmail.com
 ```
 
-7. Restart the dev server:
+Restart:
 
 ```bash
 npm run dev
 ```
 
-You should see the **password unlock** screen. After unlock, new logs are stored in the `activities` table (Table Editor).
-
-### Confirm data in Supabase
-
-Dashboard → **Table Editor** → `activities` — rows should match map pins after you Save.
+You should see **Sign in / Sign up**. Admin can tap the map to log; viewers can search and open markers read-only.
 
 ## Build
 
@@ -82,11 +72,9 @@ Pushing to `main` runs [`.github/workflows/deploy-pages.yml`](.github/workflows/
 
 ### One-time setup on GitHub
 
-1. Create a public repo (e.g. `ghost-diving`).
-2. Repo → **Settings** → **Pages** → Build and deployment → Source: **GitHub Actions**.
-3. Repo → **Settings** → **Secrets and variables** → **Actions** → add:
+1. Repo → **Settings** → **Pages** → Source: **GitHub Actions**.
+2. Repo → **Settings** → **Secrets and variables** → **Actions** → set:
    - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY` (publishable / anon key only — never the secret key)
-   - `VITE_SITE_EMAIL`
-4. Push `main`. After the workflow succeeds, the site is at:
-   `https://<your-username>.github.io/ghost-diving/`
+   - `VITE_SUPABASE_ANON_KEY` (anon / publishable key only)
+   - `VITE_SITE_EMAIL` (admin email)
+3. Push `main`. Site: `https://<your-username>.github.io/ghost-diving/`

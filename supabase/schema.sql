@@ -1,5 +1,8 @@
 -- Ghost Diving activities schema
 -- Run this in Supabase Dashboard → SQL Editor → New query → Run
+--
+-- If you already ran an older version, re-run from the RLS section downward
+-- (policies + is_activities_admin) to apply the admin / viewer split.
 
 create extension if not exists "pgcrypto";
 
@@ -40,8 +43,21 @@ create trigger activities_set_updated_at
 
 alter table public.activities enable row level security;
 
--- Only signed-in users (shared team account) can read/write.
--- Anon visitors with no session cannot access rows.
+-- ---------------------------------------------------------------------------
+-- Roles
+-- - Any authenticated user can SELECT (view / search logs)
+-- - Only the admin email can INSERT / UPDATE / DELETE
+-- Keep this email in sync with VITE_SITE_EMAIL (or VITE_ADMIN_EMAIL) in the app.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.is_activities_admin()
+returns boolean
+language sql
+stable
+as $$
+  select lower(coalesce(auth.jwt() ->> 'email', ''))
+    = lower('hkghostdiving@gmail.com');
+$$;
 
 drop policy if exists "activities_select_authenticated" on public.activities;
 create policy "activities_select_authenticated"
@@ -51,23 +67,26 @@ create policy "activities_select_authenticated"
   using (true);
 
 drop policy if exists "activities_insert_authenticated" on public.activities;
-create policy "activities_insert_authenticated"
+drop policy if exists "activities_insert_admin" on public.activities;
+create policy "activities_insert_admin"
   on public.activities
   for insert
   to authenticated
-  with check (true);
+  with check (public.is_activities_admin());
 
 drop policy if exists "activities_update_authenticated" on public.activities;
-create policy "activities_update_authenticated"
+drop policy if exists "activities_update_admin" on public.activities;
+create policy "activities_update_admin"
   on public.activities
   for update
   to authenticated
-  using (true)
-  with check (true);
+  using (public.is_activities_admin())
+  with check (public.is_activities_admin());
 
 drop policy if exists "activities_delete_authenticated" on public.activities;
-create policy "activities_delete_authenticated"
+drop policy if exists "activities_delete_admin" on public.activities;
+create policy "activities_delete_admin"
   on public.activities
   for delete
   to authenticated
-  using (true);
+  using (public.is_activities_admin());

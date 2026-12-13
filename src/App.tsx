@@ -4,9 +4,11 @@ import {
   ActivityForm,
   type ActivityDraft,
 } from './components/ActivityForm'
-import { PasswordGate } from './components/PasswordGate'
+import { AuthGate } from './components/AuthGate'
 import {
+  getAuthUser,
   getSession,
+  isAdminEmail,
   isSupabaseConfigured,
   lockSite,
 } from './auth/siteAuth'
@@ -18,10 +20,24 @@ function App() {
   const supabaseMode = isSupabaseConfigured()
   const [authReady, setAuthReady] = useState(!supabaseMode)
   const [unlocked, setUnlocked] = useState(!supabaseMode)
+  const [canEdit, setCanEdit] = useState(!supabaseMode)
+  const [userEmail, setUserEmail] = useState<string | null>(null)
   const [activities, setActivities] = useState<DiveActivity[]>([])
   const [query, setQuery] = useState('')
   const [draft, setDraft] = useState<ActivityDraft | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+
+  const syncAuthUser = useCallback(async () => {
+    if (!supabaseMode) {
+      setCanEdit(true)
+      setUserEmail(null)
+      return
+    }
+    const user = await getAuthUser()
+    const email = user?.email ?? null
+    setUserEmail(email)
+    setCanEdit(isAdminEmail(email))
+  }, [supabaseMode])
 
   useEffect(() => {
     if (!supabaseMode) return
@@ -29,9 +45,21 @@ function App() {
     void (async () => {
       try {
         const session = await getSession()
-        if (!cancelled) setUnlocked(Boolean(session))
+        if (cancelled) return
+        if (session) {
+          setUnlocked(true)
+          await syncAuthUser()
+        } else {
+          setUnlocked(false)
+          setCanEdit(false)
+          setUserEmail(null)
+        }
       } catch {
-        if (!cancelled) setUnlocked(false)
+        if (!cancelled) {
+          setUnlocked(false)
+          setCanEdit(false)
+          setUserEmail(null)
+        }
       } finally {
         if (!cancelled) setAuthReady(true)
       }
@@ -39,7 +67,7 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [supabaseMode])
+  }, [supabaseMode, syncAuthUser])
 
   const refresh = useCallback(async () => {
     try {
@@ -78,6 +106,7 @@ function App() {
   }, [activities, query])
 
   function handleMapClick(lat: number, lng: number) {
+    if (!canEdit) return
     setDraft({ lat, lng })
   }
 
@@ -86,11 +115,17 @@ function App() {
   }
 
   async function handleSave(input: DiveActivityInput) {
+    if (!canEdit) {
+      throw new Error('Only the admin can add or edit logs')
+    }
     await activityStore.upsert(input)
     await refresh()
   }
 
   async function handleDelete(id: string) {
+    if (!canEdit) {
+      throw new Error('Only the admin can delete logs')
+    }
     await activityStore.remove(id)
     await refresh()
   }
@@ -98,8 +133,15 @@ function App() {
   async function handleLock() {
     await lockSite()
     setUnlocked(false)
+    setCanEdit(false)
+    setUserEmail(null)
     setActivities([])
     setDraft(null)
+  }
+
+  async function handleAuthenticated() {
+    await syncAuthUser()
+    setUnlocked(true)
   }
 
   if (!authReady) {
@@ -111,7 +153,7 @@ function App() {
   }
 
   if (supabaseMode && !unlocked) {
-    return <PasswordGate onUnlocked={() => setUnlocked(true)} />
+    return <AuthGate onAuthenticated={handleAuthenticated} />
   }
 
   return (
@@ -121,8 +163,11 @@ function App() {
           <div>
             <h1>Ghost Diving</h1>
             <p>
-              Hong Kong dive sites — tap map to log
-              {!supabaseMode && ' (local storage)'}
+              {supabaseMode
+                ? canEdit
+                  ? 'Admin — tap map to log'
+                  : 'View only — search and open markers'
+                : 'Hong Kong dive sites — tap map to log (local storage)'}
             </p>
           </div>
           <div className="app-header-actions">
@@ -131,9 +176,16 @@ function App() {
               {query.trim() ? ` / ${activities.length}` : ''} logs
             </span>
             {supabaseMode && (
-              <button type="button" className="lock-btn" onClick={handleLock}>
-                Lock
-              </button>
+              <>
+                {userEmail && (
+                  <span className="user-chip" title={userEmail}>
+                    {canEdit ? 'Admin' : 'Viewer'}
+                  </span>
+                )}
+                <button type="button" className="lock-btn" onClick={handleLock}>
+                  Sign out
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -165,8 +217,11 @@ function App() {
             />
             <ActivityForm
               draft={draft}
+              readOnly={!canEdit}
               onSave={handleSave}
-              onDelete={draft.activity ? handleDelete : undefined}
+              onDelete={
+                canEdit && draft.activity ? handleDelete : undefined
+              }
               onClose={() => setDraft(null)}
             />
           </>

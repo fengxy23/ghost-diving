@@ -3,6 +3,9 @@
 interface ImportMetaEnv {
   readonly VITE_SUPABASE_URL?: string
   readonly VITE_SUPABASE_ANON_KEY?: string
+  /** Admin email (write access). Prefer this; falls back to VITE_SITE_EMAIL. */
+  readonly VITE_ADMIN_EMAIL?: string
+  /** @deprecated Prefer VITE_ADMIN_EMAIL — still used as admin email fallback. */
   readonly VITE_SITE_EMAIL?: string
 }
 
