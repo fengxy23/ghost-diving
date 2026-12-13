@@ -167,6 +167,8 @@ function App() {
           query={query}
           onQueryChange={setQuery}
           canEdit={canEdit}
+          activityOpen={Boolean(draft)}
+          onDismissActivity={() => setDraft(null)}
           onSignOut={supabaseMode ? handleSignOut : undefined}
         />
         {draft && (

@@ -41,6 +41,10 @@ type HongKongMapProps = {
   query: string
   onQueryChange: (query: string) => void
   canEdit: boolean
+  /** True while a dive-log sheet is open in the parent. */
+  activityOpen?: boolean
+  /** Close dive-log sheet before opening weather (or other overlays). */
+  onDismissActivity?: () => void
   onSignOut?: () => void
 }
 
@@ -51,6 +55,8 @@ export function HongKongMap({
   query,
   onQueryChange,
   canEdit,
+  activityOpen = false,
+  onDismissActivity,
   onSignOut,
 }: HongKongMapProps) {
   const { t, toggleLocale } = useLocale()
@@ -63,13 +69,33 @@ export function HongKongMap({
     if (searchOpen) searchInputRef.current?.focus()
   }, [searchOpen])
 
+  // Opening a dive log takes the sheet; dismiss weather underneath.
+  useEffect(() => {
+    if (activityOpen) setWeatherOpen(false)
+  }, [activityOpen])
+
+  function openWeather() {
+    onDismissActivity?.()
+    setSearchOpen(false)
+    setWeatherOpen(true)
+  }
+
   return (
     <div className="map-shell">
       <div className="map-toolbar">
         <div className="map-toolbar-left">
           <button
             type="button"
-            className={`map-fab${searchOpen || query.trim() ? ' is-on' : ''}`}
+            className={`map-fab map-fab-depth${showDepth ? ' is-on' : ''}`}
+            aria-pressed={showDepth}
+            onClick={() => setShowDepth((v) => !v)}
+          >
+            {showDepth ? t('hideDepth') : t('showDepth')}
+          </button>
+
+          <button
+            type="button"
+            className={`map-fab map-fab-search${searchOpen || query.trim() ? ' is-on' : ''}`}
             aria-pressed={searchOpen}
             aria-label={searchOpen ? t('closeSearch') : t('search')}
             onClick={() => {
@@ -82,32 +108,26 @@ export function HongKongMap({
 
           <button
             type="button"
-            className={`map-fab${showDepth ? ' is-on' : ''}`}
-            aria-pressed={showDepth}
-            onClick={() => setShowDepth((v) => !v)}
+            className={`map-fab map-fab-weather${weatherOpen ? ' is-on' : ''}`}
+            aria-pressed={weatherOpen}
+            onClick={() => {
+              if (weatherOpen) {
+                setWeatherOpen(false)
+              } else {
+                openWeather()
+              }
+            }}
           >
-            {showDepth ? t('hideDepth') : t('showDepth')}
+            {t('weatherBtn')}
           </button>
 
           <button
             type="button"
-            className="map-fab"
+            className="map-fab map-fab-lang"
             aria-label={t('langSwitchAria')}
             onClick={toggleLocale}
           >
             {t('langSwitch')}
-          </button>
-
-          <button
-            type="button"
-            className={`map-fab${weatherOpen ? ' is-on' : ''}`}
-            aria-pressed={weatherOpen}
-            onClick={() => {
-              setSearchOpen(false)
-              setWeatherOpen((open) => !open)
-            }}
-          >
-            {t('weatherBtn')}
           </button>
         </div>
 
