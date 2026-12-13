@@ -133,7 +133,15 @@ export type WeatherBundle = {
   warningTips: string[]
   /** Site-flavoured “now” readings for the selected dive area. */
   areaNow: AreaNowConditions
-  days: DayForecast[]
+  /** Calendar date in HKT (YYYY-MM-DD) used as “today”. */
+  todayDate: string
+  /**
+   * Conditions for HKT today. After HKO’s midday 9-day update, `fnd` often
+   * starts tomorrow — we then build today from the local forecast + observations.
+   */
+  today: DayForecast
+  /** Next days from the 9-day feed after today (up to 7). */
+  upcomingDays: DayForecast[]
 }
 
 type ValueUnit = { value: number; unit: string }
@@ -172,6 +180,7 @@ type RhrResponse = {
       main?: string
     }>
   }
+  icon?: number[]
   specialWxTips?: string[]
   updateTime: string
 }
@@ -188,6 +197,25 @@ type HourlyRainfallResponse = {
 function ymdFromHko(date: string): string {
   // YYYYMMDD → YYYY-MM-DD
   return `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0')
+}
+
+/** Current calendar date in Hong Kong (UTC+8), YYYY-MM-DD. */
+export function hktTodayYmd(now = new Date()): string {
+  const hkt = new Date(now.getTime() + 8 * 60 * 60 * 1000)
+  return `${hkt.getUTCFullYear()}-${pad2(hkt.getUTCMonth() + 1)}-${pad2(hkt.getUTCDate())}`
+}
+
+function hktWeekdayName(ymd: string, lang: HkoLang): string {
+  const [y, m, d] = ymd.split('-').map(Number)
+  const utc = new Date(Date.UTC(y, m - 1, d, 12, 0, 0))
+  return utc.toLocaleDateString(lang === 'tc' ? 'zh-HK' : 'en-HK', {
+    weekday: 'long',
+    timeZone: 'UTC',
+  })
 }
 
 function formatTideTime(hhmm: string): string {
@@ -391,12 +419,12 @@ async function loadWeatherBundle(options: {
   const air = pickAirTemp(rhr, area.airTempPlaces)
   const stationRain = pickStationRain(hourlyRain, area.rainStations)
   const districtRain = pickDistrictRain(rhr, area.rainDistricts)
-  const forecast = (fnd.weatherForecast ?? []).slice(0, dayCount)
+  const todayDate = hktTodayYmd(now)
 
-  const days: DayForecast[] = forecast.map((d) => {
-    const yyyy = Number(d.forecastDate.slice(0, 4))
-    const mm = Number(d.forecastDate.slice(4, 6))
-    const dd = Number(d.forecastDate.slice(6, 8))
+  function tidesForYmd(ymd: string): TideExtreme[] {
+    const yyyy = Number(ymd.slice(0, 4))
+    const mm = Number(ymd.slice(5, 7))
+    const dd = Number(ymd.slice(8, 10))
     const tideMap =
       yyyy === year && mm === month
         ? tidesThis
@@ -404,8 +432,13 @@ async function loadWeatherBundle(options: {
             mm === nextMonthDate.getUTCMonth() + 1
           ? tidesNext
           : tidesThis
+    return tideMap.get(dd) ?? []
+  }
+
+  const fndDays: DayForecast[] = (fnd.weatherForecast ?? []).map((d) => {
+    const date = ymdFromHko(d.forecastDate)
     return {
-      date: ymdFromHko(d.forecastDate),
+      date,
       week: d.week,
       weather: d.forecastWeather,
       wind: d.forecastWind,
@@ -413,9 +446,37 @@ async function loadWeatherBundle(options: {
       minTempC: d.forecastMintemp.value,
       rainChance: d.PSR,
       icon: d.ForecastIcon,
-      tides: tideMap.get(dd) ?? [],
+      tides: tidesForYmd(date),
     }
   })
+
+  const todayFromFnd = fndDays.find((d) => d.date === todayDate) ?? null
+  const upcomingDays = fndDays
+    .filter((d) => d.date > todayDate)
+    .slice(0, dayCount)
+
+  const today: DayForecast = todayFromFnd ?? {
+    date: todayDate,
+    week: hktWeekdayName(todayDate, lang),
+    weather: flw.forecastDesc?.trim() || (lang === 'tc' ? '今日天氣見上方簡報' : 'See briefing above for today'),
+    // Local forecast text already includes wind; keep field short for the card.
+    wind:
+      lang === 'tc'
+        ? '詳見上方全港展望'
+        : 'See Hong Kong outlook above',
+    maxTempC: air.value ?? fndDays[0]?.maxTempC ?? 0,
+    minTempC: air.value ?? fndDays[0]?.minTempC ?? 0,
+    rainChance:
+      stationRain.mm != null && stationRain.mm > 0
+        ? lang === 'tc'
+          ? '附近有雨'
+          : 'Rain nearby'
+        : lang === 'tc'
+          ? '見現況雨量'
+          : 'See area rain above',
+    icon: rhr.icon?.[0] ?? fndDays[0]?.icon ?? 50,
+    tides: tidesForYmd(todayDate),
+  }
 
   return {
     updatedAt: fnd.updateTime || flw.updateTime || rhr.updateTime,
@@ -434,7 +495,9 @@ async function loadWeatherBundle(options: {
       districtRainMm: districtRain.mm,
       districtRainPlace: districtRain.place,
     },
-    days,
+    todayDate,
+    today,
+    upcomingDays,
   }
 }
 
