@@ -1,4 +1,5 @@
 import { getSupabase } from '../lib/supabase'
+import { deleteAllActivityPhotos } from '../photos/activityPhotos'
 import type { DiveActivity, DiveActivityInput } from '../types/activity'
 import type { ActivityStore } from './activityStore'
 
@@ -15,6 +16,7 @@ type ActivityRow = {
   net_kg: number
   debris_kg: number
   notes: string
+  photo_paths?: string[] | null
   created_at: string
   updated_at: string
 }
@@ -33,6 +35,7 @@ function rowToActivity(row: ActivityRow): DiveActivity {
     netKg: row.net_kg ?? 0,
     debrisKg: row.debris_kg ?? 0,
     notes: row.notes ?? '',
+    photoPaths: Array.isArray(row.photo_paths) ? row.photo_paths.slice(0, 3) : [],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -80,6 +83,7 @@ export const supabaseActivityStore: ActivityStore = {
   },
 
   async upsert(input: DiveActivityInput) {
+    const photoPaths = (input.photoPaths ?? []).slice(0, 3)
     const payload = {
       lat: input.lat,
       lng: input.lng,
@@ -92,13 +96,25 @@ export const supabaseActivityStore: ActivityStore = {
       net_kg: input.netKg,
       debris_kg: input.debrisKg,
       notes: input.notes,
+      photo_paths: photoPaths,
     }
 
     if (input.id) {
-      const { data, error } = await getSupabase()
+      // Update if the row exists; otherwise insert with the client-chosen id
+      // (needed so photos uploaded before first save land under the same folder).
+      const { data: updated, error: updateError } = await getSupabase()
         .from('activities')
         .update(payload)
         .eq('id', input.id)
+        .select('*')
+        .maybeSingle()
+
+      if (updateError) throw new Error(updateError.message)
+      if (updated) return rowToActivity(updated as ActivityRow)
+
+      const { data, error } = await getSupabase()
+        .from('activities')
+        .insert({ id: input.id, ...payload })
         .select('*')
         .single()
 
@@ -117,8 +133,14 @@ export const supabaseActivityStore: ActivityStore = {
   },
 
   async remove(id) {
+    const existing = await this.get(id)
     const { error } = await getSupabase().from('activities').delete().eq('id', id)
     if (error) throw new Error(error.message)
+    try {
+      await deleteAllActivityPhotos(id, existing?.photoPaths ?? [])
+    } catch {
+      /* Storage cleanup is best-effort after the row is gone. */
+    }
   },
 
   async search(query) {

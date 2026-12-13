@@ -11,6 +11,8 @@ export type DiveActivity = {
   netKg: number
   debrisKg: number
   notes: string
+  /** Storage paths (Supabase) or data URLs (local mode). Max 3. */
+  photoPaths: string[]
   createdAt: string
   updatedAt: string
 }
