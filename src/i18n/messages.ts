@@ -71,7 +71,7 @@ export const messages = {
     latitude: 'Latitude',
     longitude: 'Longitude',
     locationRelocateHint:
-      'Drag the pin on the map, tap the map, or edit coordinates below.',
+      'Pull the sheet handle down to see the map, then drag the pin, tap the map, or edit coordinates.',
     locationInvalid: 'Enter valid latitude and longitude numbers.',
     locationOutOfRange: 'Coordinates look outside Hong Kong — check before saving.',
     date: 'Date',
@@ -176,7 +176,8 @@ export const messages = {
     location: '位置',
     latitude: '緯度',
     longitude: '經度',
-    locationRelocateHint: '可拖動地圖圖針、點擊地圖，或在下方修改座標。',
+    locationRelocateHint:
+      '可向下拉動面板頂部橫條以露出地圖，再拖動圖針、點擊地圖，或修改座標。',
     locationInvalid: '請輸入有效的緯度與經度數字。',
     locationOutOfRange: '座標似乎超出香港範圍，儲存前請再確認。',
     date: '日期',

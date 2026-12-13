@@ -336,7 +336,8 @@
   pointer-events: none;
 }
 
-.activity-sheet {
+.activity-sheet,
+.weather-sheet {
   position: absolute;
   left: 0;
   right: 0;
@@ -356,12 +357,48 @@
   overflow: hidden;
 }
 
+.activity-sheet.is-resizable,
+.weather-sheet.is-resizable {
+  transition: height 0.22s ease;
+}
+
+.activity-sheet.is-dragging,
+.weather-sheet.is-dragging {
+  transition: none;
+}
+
+.sheet-dialog-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sheet-dialog-body .activity-form,
+.sheet-dialog-body .weather-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.sheet-drag-region {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 0.45rem 1rem 0.15rem;
+  touch-action: none;
+  cursor: ns-resize;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .activity-sheet-handle {
-  width: 40px;
-  height: 4px;
-  margin: 0.55rem auto 0;
+  width: 44px;
+  height: 5px;
+  margin: 0;
   border-radius: 999px;
-  background: rgba(11, 61, 92, 0.25);
+  background: rgba(11, 61, 92, 0.28);
   flex-shrink: 0;
 }
 
@@ -689,26 +726,6 @@
   cursor: not-allowed;
 }
 
-.weather-sheet {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 1200;
-  max-height: min(
-    90dvh,
-    calc(100dvh - var(--map-toolbar-height, 4.5rem) - 0.5rem),
-    760px
-  );
-  display: flex;
-  flex-direction: column;
-  background: #f7fafc;
-  color: #102a3c;
-  border-radius: 16px 16px 0 0;
-  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.22);
-  overflow: hidden;
-}
-
 .weather-body {
   display: flex;
   flex-direction: column;
@@ -956,11 +973,12 @@
     right: 1rem;
     bottom: 1rem;
     width: min(440px, calc(100% - 2rem));
+    height: auto !important;
     max-height: min(85dvh, 720px);
     border-radius: 14px;
   }
 
-  .activity-sheet-handle {
+  .sheet-drag-region {
     display: none;
   }
 
