@@ -37,7 +37,8 @@ Without Supabase env vars, the app runs unlocked and saves logs in the browser.
 
 1. **Authentication → Users** — keep your admin user (`hkghostdiving@gmail.com`) with the password you already set.
 2. **Authentication → Providers → Email** — **enable sign-ups** so visitors can create viewer accounts.
-3. Optional: turn off **Confirm email** (or auto-confirm) if you want sign-up to work without an inbox check.
+3. **Turn off Confirm email** (recommended for this app).  
+   Supabase’s free email sender has a low rate limit; with confirmations on, sign-up fails with “email rate limit exceeded” and **no user is created**. With confirmations off, viewers are signed in immediately and appear under Authentication → Users.
 
 ### 3. Env file
 

@@ -65,7 +65,9 @@
 .password-error {
   margin: 0;
   font-size: 0.85rem;
-  color: #a11;
+  font-weight: 600;
+  color: #b42318;
+  line-height: 1.35;
 }
 
 .password-info {

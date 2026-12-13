@@ -39,6 +39,25 @@ export async function signInWithEmail(
   if (error) throw new Error(error.message)
 }
 
+function friendlyAuthError(error: { message: string; code?: string }): Error {
+  const code = error.code ?? ''
+  const msg = error.message.toLowerCase()
+  if (
+    code === 'over_email_send_rate_limit' ||
+    msg.includes('email rate limit')
+  ) {
+    return new Error(
+      'Sign-up is temporarily blocked: Supabase hit its email send limit. In Supabase → Authentication → Providers → Email, turn off “Confirm email”, wait a few minutes, then try again.',
+    )
+  }
+  if (code === 'signup_disabled' || msg.includes('signups not allowed')) {
+    return new Error(
+      'Sign-ups are disabled in Supabase. Enable Email sign-ups under Authentication → Providers → Email.',
+    )
+  }
+  return new Error(error.message)
+}
+
 export async function signUpWithEmail(
   email: string,
   password: string,
@@ -50,7 +69,21 @@ export async function signUpWithEmail(
     email: email.trim(),
     password,
   })
-  if (error) throw new Error(error.message)
+  if (error) throw friendlyAuthError(error)
+
+  // Supabase may return a placeholder user (empty identities) for an
+  // already-registered email when confirmations are on — no real account created.
+  const identities = data.user?.identities
+  if (
+    !data.session &&
+    Array.isArray(identities) &&
+    identities.length === 0
+  ) {
+    throw new Error(
+      'This email may already have an account. Try Sign in, or use a different email.',
+    )
+  }
+
   return { needsEmailConfirmation: !data.session }
 }
 
