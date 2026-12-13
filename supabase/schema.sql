@@ -19,8 +19,10 @@ create table if not exists public.activities (
   net_kg double precision not null default 0,
   debris_kg double precision not null default 0,
   notes text not null default '',
+  photo_paths text[] not null default '{}'::text[],
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint activities_photo_paths_max check (cardinality(photo_paths) <= 3)
 );
 
 create index if not exists activities_date_idx on public.activities (date desc);
@@ -90,3 +92,62 @@ create policy "activities_delete_admin"
   for delete
   to authenticated
   using (public.is_activities_admin());
+
+-- ---------------------------------------------------------------------------
+-- Activity photos (Storage). For existing projects, prefer activity-photos.sql.
+-- ---------------------------------------------------------------------------
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'activity-photos',
+  'activity-photos',
+  false,
+  5242880,
+  array['image/jpeg', 'image/jpg', 'image/png', 'image/webp']::text[]
+)
+on conflict (id) do update
+set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "activity_photos_select_authenticated" on storage.objects;
+create policy "activity_photos_select_authenticated"
+  on storage.objects
+  for select
+  to authenticated
+  using (bucket_id = 'activity-photos');
+
+drop policy if exists "activity_photos_insert_admin" on storage.objects;
+create policy "activity_photos_insert_admin"
+  on storage.objects
+  for insert
+  to authenticated
+  with check (
+    bucket_id = 'activity-photos'
+    and public.is_activities_admin()
+  );
+
+drop policy if exists "activity_photos_update_admin" on storage.objects;
+create policy "activity_photos_update_admin"
+  on storage.objects
+  for update
+  to authenticated
+  using (
+    bucket_id = 'activity-photos'
+    and public.is_activities_admin()
+  )
+  with check (
+    bucket_id = 'activity-photos'
+    and public.is_activities_admin()
+  );
+
+drop policy if exists "activity_photos_delete_admin" on storage.objects;
+create policy "activity_photos_delete_admin"
+  on storage.objects
+  for delete
+  to authenticated
+  using (
+    bucket_id = 'activity-photos'
+    and public.is_activities_admin()
+  );

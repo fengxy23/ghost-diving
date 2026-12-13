@@ -3,12 +3,21 @@ import type { ActivityStore } from './activityStore'
 
 const STORAGE_KEY = 'ghost-diving-activities'
 
+function normalize(activity: DiveActivity): DiveActivity {
+  return {
+    ...activity,
+    photoPaths: Array.isArray(activity.photoPaths)
+      ? activity.photoPaths.slice(0, 3)
+      : [],
+  }
+}
+
 function readAll(): DiveActivity[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return []
     const parsed = JSON.parse(raw) as DiveActivity[]
-    return Array.isArray(parsed) ? parsed : []
+    return Array.isArray(parsed) ? parsed.map(normalize) : []
   } catch {
     return []
   }
@@ -66,6 +75,7 @@ export const localActivityStore: ActivityStore = {
         ...existing,
         ...input,
         id: existing.id,
+        photoPaths: (input.photoPaths ?? existing.photoPaths ?? []).slice(0, 3),
         createdAt: existing.createdAt,
         updatedAt: now,
       }
@@ -87,6 +97,7 @@ export const localActivityStore: ActivityStore = {
       netKg: input.netKg,
       debrisKg: input.debrisKg,
       notes: input.notes,
+      photoPaths: (input.photoPaths ?? []).slice(0, 3),
       createdAt: now,
       updatedAt: now,
     }
