@@ -123,6 +123,7 @@
   min-height: 0;
   position: relative;
   height: 100%;
+  --map-toolbar-height: 4.5rem;
 }
 
 .map-shell {
@@ -158,10 +159,18 @@
   right: 0;
   z-index: 1300;
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.4rem;
+  padding: calc(0.55rem + env(safe-area-inset-top, 0px)) 0.65rem 0.45rem;
+  pointer-events: none;
+}
+
+.map-toolbar-row {
+  display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.75rem;
-  padding: calc(0.55rem + env(safe-area-inset-top, 0px)) 0.65rem 0.35rem;
+  gap: 0.55rem;
   pointer-events: none;
 }
 
@@ -171,20 +180,18 @@
   align-items: center;
   gap: 0.4rem;
   min-width: 0;
+  flex: 1;
   pointer-events: auto;
 }
 
 .map-search-panel {
-  position: absolute;
-  top: calc(3rem + env(safe-area-inset-top, 0px));
-  left: 0.65rem;
-  right: 0.65rem;
-  z-index: 1000;
+  width: 100%;
   pointer-events: auto;
 }
 
 .map-search-input {
   width: 100%;
+  box-sizing: border-box;
   border: 1px solid rgba(11, 61, 92, 0.25);
   border-radius: 8px;
   padding: 0.55rem 0.7rem;
@@ -246,10 +253,11 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 0.12rem;
-  margin-left: auto;
   padding: 0.35rem 0.7rem 0.4rem;
   flex-shrink: 0;
   width: 4.8rem;
+  align-self: flex-start;
+  pointer-events: auto;
 }
 
 .map-role-chip {
@@ -285,9 +293,20 @@
     width: 2.3rem;
   }
 
+  .map-toolbar {
+    gap: 0.35rem;
+  }
+
   .map-toolbar-left {
     gap: 0.28rem;
+    /* Leave a clear column for the account button on row 1 */
     max-width: calc(100% - 5.2rem);
+  }
+
+  /* Second wrap row: slightly indented so it reads as a toolbar continuation */
+  .map-toolbar-left .map-fab-weather,
+  .map-toolbar-left .map-fab-lang {
+    margin-top: 0.05rem;
   }
 }
 
@@ -308,7 +327,11 @@
   right: 0;
   bottom: 0;
   z-index: 1200;
-  max-height: min(88dvh, 720px);
+  max-height: min(
+    88dvh,
+    calc(100dvh - var(--map-toolbar-height, 4.5rem) - 0.5rem),
+    720px
+  );
   display: flex;
   flex-direction: column;
   background: #f7fafc;
@@ -364,8 +387,10 @@
   flex-direction: column;
   gap: 0.7rem;
   padding: 0.35rem 1rem 1.1rem;
+  overflow-x: hidden;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+  min-width: 0;
 }
 
 .activity-form label {
@@ -375,10 +400,15 @@
   font-size: 0.78rem;
   font-weight: 600;
   color: rgba(16, 42, 60, 0.85);
+  min-width: 0;
 }
 
 .activity-form input,
 .activity-form textarea {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   border: 1px solid rgba(11, 61, 92, 0.2);
   border-radius: 8px;
   padding: 0.55rem 0.65rem;
@@ -401,6 +431,9 @@
   display: flex;
   flex-direction: column;
   gap: 0.65rem;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .activity-fieldset legend {
@@ -412,8 +445,15 @@
 
 .activity-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 0.65rem;
+  min-width: 0;
+}
+
+@media (max-width: 420px) {
+  .activity-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .activity-error {
@@ -472,7 +512,11 @@
   right: 0;
   bottom: 0;
   z-index: 1200;
-  max-height: min(90dvh, 760px);
+  max-height: min(
+    90dvh,
+    calc(100dvh - var(--map-toolbar-height, 4.5rem) - 0.5rem),
+    760px
+  );
   display: flex;
   flex-direction: column;
   background: #f7fafc;

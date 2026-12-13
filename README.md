@@ -6,6 +6,7 @@ Mobile-friendly map app for logging ghost diving activities around Hong Kong wat
 
 - React + TypeScript (Vite)
 - Leaflet / OpenStreetMap + HK eSeaGo depth charts
+- Hong Kong Observatory open weather/tide data (browser cache ~15 minutes)
 - Storage: `localStorage` (default) or **Supabase** (shared cloud logs)
 
 ## Roles (Supabase mode)
