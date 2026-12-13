@@ -4,9 +4,11 @@ import {
   ActivityForm,
   type ActivityDraft,
 } from './components/ActivityForm'
-import { PasswordGate } from './components/PasswordGate'
+import { AuthGate } from './components/AuthGate'
 import {
+  getAuthUser,
   getSession,
+  isAdminEmail,
   isSupabaseConfigured,
   lockSite,
 } from './auth/siteAuth'
@@ -15,30 +17,38 @@ import { activityStore } from './storage'
 import type { DiveActivity, DiveActivityInput } from './types/activity'
 import './App.css'
 
-/** Auto lock after this much idle time (Supabase mode only). */
+/** Auto sign-out after this much idle time (Supabase mode only). */
 const IDLE_LOCK_MS = 30 * 60 * 1000
 
 function App() {
-  const { locale, toggleLocale, t } = useLocale()
+  const { t } = useLocale()
   const supabaseMode = isSupabaseConfigured()
   const [authReady, setAuthReady] = useState(!supabaseMode)
   const [unlocked, setUnlocked] = useState(!supabaseMode)
+  const [canEdit, setCanEdit] = useState(!supabaseMode)
   const [activities, setActivities] = useState<DiveActivity[]>([])
   const [query, setQuery] = useState('')
-  const [searchOpen, setSearchOpen] = useState(false)
   const [draft, setDraft] = useState<ActivityDraft | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const searchInputRef = useRef<HTMLInputElement>(null)
   const idleTimerRef = useRef<number | null>(null)
 
-  const handleLock = useCallback(async () => {
+  const syncAuthUser = useCallback(async () => {
+    if (!supabaseMode) {
+      setCanEdit(true)
+      return
+    }
+    const user = await getAuthUser()
+    setCanEdit(isAdminEmail(user?.email))
+  }, [supabaseMode])
+
+  const handleSignOut = useCallback(async () => {
     if (supabaseMode) {
       await lockSite()
     }
     setUnlocked(false)
+    setCanEdit(false)
     setActivities([])
     setDraft(null)
-    setSearchOpen(false)
     setQuery('')
   }, [supabaseMode])
 
@@ -48,9 +58,9 @@ function App() {
       window.clearTimeout(idleTimerRef.current)
     }
     idleTimerRef.current = window.setTimeout(() => {
-      void handleLock()
+      void handleSignOut()
     }, IDLE_LOCK_MS)
-  }, [supabaseMode, unlocked, handleLock])
+  }, [supabaseMode, unlocked, handleSignOut])
 
   useEffect(() => {
     if (!supabaseMode || !unlocked) {
@@ -83,9 +93,19 @@ function App() {
     void (async () => {
       try {
         const session = await getSession()
-        if (!cancelled) setUnlocked(Boolean(session))
+        if (cancelled) return
+        if (session) {
+          setUnlocked(true)
+          await syncAuthUser()
+        } else {
+          setUnlocked(false)
+          setCanEdit(false)
+        }
       } catch {
-        if (!cancelled) setUnlocked(false)
+        if (!cancelled) {
+          setUnlocked(false)
+          setCanEdit(false)
+        }
       } finally {
         if (!cancelled) setAuthReady(true)
       }
@@ -93,7 +113,7 @@ function App() {
     return () => {
       cancelled = true
     }
-  }, [supabaseMode])
+  }, [supabaseMode, syncAuthUser])
 
   const refresh = useCallback(async () => {
     try {
@@ -109,10 +129,6 @@ function App() {
     if (!unlocked) return
     void refresh()
   }, [unlocked, refresh])
-
-  useEffect(() => {
-    if (searchOpen) searchInputRef.current?.focus()
-  }, [searchOpen])
 
   const visibleActivities = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -136,6 +152,7 @@ function App() {
   }, [activities, query])
 
   function handleMapClick(lat: number, lng: number) {
+    if (!canEdit) return
     setDraft({ lat, lng })
   }
 
@@ -144,13 +161,24 @@ function App() {
   }
 
   async function handleSave(input: DiveActivityInput) {
+    if (!canEdit) {
+      throw new Error('Only the admin can add or edit logs')
+    }
     await activityStore.upsert(input)
     await refresh()
   }
 
   async function handleDelete(id: string) {
+    if (!canEdit) {
+      throw new Error('Only the admin can delete logs')
+    }
     await activityStore.remove(id)
     await refresh()
+  }
+
+  async function handleAuthenticated() {
+    await syncAuthUser()
+    setUnlocked(true)
   }
 
   if (!authReady) {
@@ -162,90 +190,43 @@ function App() {
   }
 
   if (supabaseMode && !unlocked) {
-    return <PasswordGate onUnlocked={() => setUnlocked(true)} />
+    return <AuthGate onAuthenticated={handleAuthenticated} />
   }
 
-  const filterActive = query.trim().length > 0
-
   return (
-    <div className="app app-map-only">
+    <div className="app">
       <main className="app-map">
-        <div className="map-fab-stack map-fab-stack-left">
-          <button
-            type="button"
-            className={`map-fab${searchOpen || filterActive ? ' is-on' : ''}`}
-            aria-expanded={searchOpen}
-            aria-label={t('searchAria')}
-            onClick={() => setSearchOpen((v) => !v)}
-          >
-            {t('search')}
-          </button>
-          <button
-            type="button"
-            className="map-fab"
-            aria-label={t('langAria')}
-            onClick={toggleLocale}
-          >
-            {locale === 'en' ? t('langSwitchToZh') : t('langSwitchToEn')}
-          </button>
-        </div>
-
-        {searchOpen && (
-          <div className="map-search-panel">
-            <label className="map-search-field">
-              <span className="visually-hidden">{t('searchAria')}</span>
-              <input
-                ref={searchInputRef}
-                type="search"
-                placeholder={t('searchPlaceholder')}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </label>
-            <p className="map-search-count">
-              {visibleActivities.length}
-              {filterActive ? ` / ${activities.length}` : ''} {t('logs')}
-            </p>
-            {filterActive && (
-              <button
-                type="button"
-                className="map-fab map-fab-inline"
-                onClick={() => setQuery('')}
-              >
-                {t('clearSearch')}
-              </button>
-            )}
-            <button
-              type="button"
-              className="map-fab map-fab-inline"
-              aria-label={t('closeSearch')}
-              onClick={() => setSearchOpen(false)}
-            >
-              ×
-            </button>
-          </div>
+        {loadError && (
+          <p className="map-load-error" role="alert">
+            {loadError}
+          </p>
         )}
-
-        {loadError && <p className="map-error">{loadError}</p>}
-
         <HongKongMap
           activities={visibleActivities}
           onMapClick={handleMapClick}
           onMarkerClick={handleMarkerClick}
+          query={query}
+          onQueryChange={setQuery}
+          canEdit={canEdit}
+          activityOpen={Boolean(draft)}
+          onDismissActivity={() => setDraft(null)}
+          onSignOut={supabaseMode ? handleSignOut : undefined}
         />
-
         {draft && (
           <>
             <button
               type="button"
               className="activity-backdrop"
-              aria-label={t('closeForm')}
+              aria-label={t('close')}
               onClick={() => setDraft(null)}
             />
             <ActivityForm
               draft={draft}
+              readOnly={!canEdit}
               onSave={handleSave}
-              onDelete={draft.activity ? handleDelete : undefined}
+              onDelete={
+                canEdit && draft.activity ? handleDelete : undefined
+              }
               onClose={() => setDraft(null)}
             />
           </>
