@@ -1,5 +1,14 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useLocale } from '../i18n/LocaleContext'
+import {
+  deleteActivityPhoto,
+  resolvePhotoUrl,
+  uploadActivityPhoto,
+} from '../photos/activityPhotos'
+import {
+  assertAllowedPhotoFile,
+  MAX_PHOTOS_PER_ACTIVITY,
+} from '../photos/compress'
 import type { DiveActivity, DiveActivityInput } from '../types/activity'
 
 export type ActivityDraft = {
@@ -15,6 +24,15 @@ type ActivityFormProps = {
   onClose: () => void
   /** When true, fields are view-only (no save/delete). */
   readOnly?: boolean
+}
+
+type PhotoDraft = {
+  key: string
+  /** Final storage path / data URL once ready. */
+  path: string | null
+  previewUrl: string
+  /** True while compressing / uploading a newly picked file. */
+  busy?: boolean
 }
 
 function todayIsoDate(): string {
@@ -37,6 +55,13 @@ function parseRequiredNumber(value: string, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback
 }
 
+function createClientId(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return crypto.randomUUID()
+  }
+  return `act-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+}
+
 export function ActivityForm({
   draft,
   onSave,
@@ -47,6 +72,8 @@ export function ActivityForm({
   const { t } = useLocale()
   const existing = draft.activity
   const isEdit = Boolean(existing)
+  const fileInputId = useId()
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [date, setDate] = useState(existing?.date ?? todayIsoDate())
   const [people, setPeople] = useState(existing?.people ?? '')
@@ -65,8 +92,12 @@ export function ActivityForm({
     existing ? String(existing.debrisKg) : '0',
   )
   const [notes, setNotes] = useState(existing?.notes ?? '')
+  const [photos, setPhotos] = useState<PhotoDraft[]>([])
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null)
+  const [activityId] = useState(() => existing?.id ?? createClientId())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const initialPathsRef = useRef<string[]>(existing?.photoPaths ?? [])
 
   useEffect(() => {
     setDate(existing?.date ?? todayIsoDate())
@@ -83,16 +114,126 @@ export function ActivityForm({
     setDebrisKg(existing ? String(existing.debrisKg) : '0')
     setNotes(existing?.notes ?? '')
     setError(null)
+    setLightboxUrl(null)
+    initialPathsRef.current = existing?.photoPaths ?? []
+
+    let cancelled = false
+    const paths = existing?.photoPaths ?? []
+    void (async () => {
+      const next: PhotoDraft[] = []
+      for (const path of paths) {
+        try {
+          const previewUrl = await resolvePhotoUrl(path)
+          if (cancelled) return
+          next.push({ key: path, path, previewUrl })
+        } catch {
+          if (cancelled) return
+          next.push({ key: path, path, previewUrl: '' })
+        }
+      }
+      if (!cancelled) setPhotos(next)
+    })()
+
+    return () => {
+      cancelled = true
+    }
   }, [existing, draft.lat, draft.lng])
+
+  async function handleAddFiles(fileList: FileList | null) {
+    if (readOnly || !fileList?.length) return
+    setError(null)
+
+    const remaining = MAX_PHOTOS_PER_ACTIVITY - photos.length
+    if (remaining <= 0) {
+      setError(t('photosMax'))
+      return
+    }
+
+    const picked = Array.from(fileList).slice(0, remaining)
+    for (const file of picked) {
+      try {
+        assertAllowedPhotoFile(file)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : t('photosInvalid'))
+        continue
+      }
+
+      const key = `new-${createClientId()}`
+      const localPreview = URL.createObjectURL(file)
+      setPhotos((prev) => [
+        ...prev,
+        { key, path: null, previewUrl: localPreview, busy: true },
+      ])
+
+      try {
+        const path = await uploadActivityPhoto(activityId, file)
+        setPhotos((prev) =>
+          prev.map((p) =>
+            p.key === key
+              ? { key: path, path, previewUrl: localPreview, busy: false }
+              : p,
+          ),
+        )
+      } catch (err) {
+        URL.revokeObjectURL(localPreview)
+        setPhotos((prev) => prev.filter((p) => p.key !== key))
+        setError(err instanceof Error ? err.message : t('photosUploadFailed'))
+      }
+    }
+
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  async function handleRemovePhoto(photo: PhotoDraft) {
+    if (readOnly) return
+    setPhotos((prev) => prev.filter((p) => p.key !== photo.key))
+    if (photo.previewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(photo.previewUrl)
+    }
+    // Defer Storage delete of previously saved paths until Save,
+    // so Cancel can keep them. Brand-new uploads can be cleaned now.
+    if (
+      photo.path &&
+      !initialPathsRef.current.includes(photo.path) &&
+      !photo.path.startsWith('data:')
+    ) {
+      try {
+        await deleteActivityPhoto(photo.path)
+      } catch {
+        /* ignore orphan cleanup failure */
+      }
+    }
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     if (readOnly) return
+    if (photos.some((p) => p.busy || !p.path)) {
+      setError(t('photosStillProcessing'))
+      return
+    }
+
     setSaving(true)
     setError(null)
     try {
+      const photoPaths = photos
+        .map((p) => p.path)
+        .filter((p): p is string => Boolean(p))
+        .slice(0, MAX_PHOTOS_PER_ACTIVITY)
+
+      const removed = initialPathsRef.current.filter(
+        (path) => !photoPaths.includes(path),
+      )
+      for (const path of removed) {
+        try {
+          await deleteActivityPhoto(path)
+        } catch {
+          /* continue saving even if a file delete fails */
+        }
+      }
+
       await onSave({
-        id: existing?.id,
+        id: activityId,
         lat: draft.lat,
         lng: draft.lng,
         date,
@@ -104,6 +245,7 @@ export function ActivityForm({
         netKg: parseRequiredNumber(netKg, 0),
         debrisKg: parseRequiredNumber(debrisKg, 0),
         notes: notes.trim(),
+        photoPaths,
       })
       onClose()
     } catch (err) {
@@ -128,6 +270,29 @@ export function ActivityForm({
     }
   }
 
+  async function discardUnsavedUploads() {
+    const keep = new Set(initialPathsRef.current)
+    for (const photo of photos) {
+      if (photo.previewUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(photo.previewUrl)
+      }
+      if (photo.path && !keep.has(photo.path) && !photo.path.startsWith('data:')) {
+        try {
+          await deleteActivityPhoto(photo.path)
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }
+
+  async function handleCancel() {
+    if (!readOnly) await discardUnsavedUploads()
+    onClose()
+  }
+
+  const canAddMore = !readOnly && photos.length < MAX_PHOTOS_PER_ACTIVITY
+
   return (
     <div className="activity-sheet" role="dialog" aria-modal="true">
       <div className="activity-sheet-handle" aria-hidden />
@@ -148,7 +313,7 @@ export function ActivityForm({
         <button
           type="button"
           className="activity-close"
-          onClick={onClose}
+          onClick={() => void handleCancel()}
           aria-label={t('close')}
         >
           ×
@@ -255,6 +420,73 @@ export function ActivityForm({
           </div>
         </fieldset>
 
+        <div className="activity-photos">
+          <div className="activity-photos-head">
+            <span>{t('photos')}</span>
+            <span className="activity-photos-meta">
+              {photos.length}/{MAX_PHOTOS_PER_ACTIVITY}
+              {!readOnly ? ` · ${t('photosHint')}` : ''}
+            </span>
+          </div>
+
+          {photos.length === 0 && readOnly ? (
+            <p className="activity-photos-empty">{t('photosNone')}</p>
+          ) : (
+            <ul className="activity-photo-grid">
+              {photos.map((photo) => (
+                <li key={photo.key} className="activity-photo-item">
+                  <button
+                    type="button"
+                    className="activity-photo-thumb"
+                    disabled={!photo.previewUrl || photo.busy}
+                    onClick={() =>
+                      photo.previewUrl && setLightboxUrl(photo.previewUrl)
+                    }
+                    aria-label={t('photosOpen')}
+                  >
+                    {photo.previewUrl ? (
+                      <img src={photo.previewUrl} alt="" />
+                    ) : (
+                      <span className="activity-photo-missing">?</span>
+                    )}
+                    {photo.busy && (
+                      <span className="activity-photo-busy">{t('photosProcessing')}</span>
+                    )}
+                  </button>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      className="activity-photo-remove"
+                      onClick={() => void handleRemovePhoto(photo)}
+                      aria-label={t('photosRemove')}
+                      disabled={photo.busy}
+                    >
+                      ×
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {canAddMore && (
+            <>
+              <input
+                ref={fileInputRef}
+                id={fileInputId}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp"
+                multiple
+                className="activity-photo-input"
+                onChange={(e) => void handleAddFiles(e.target.files)}
+              />
+              <label htmlFor={fileInputId} className="btn-secondary activity-photo-add">
+                {t('photosAdd')}
+              </label>
+            </>
+          )}
+        </div>
+
         <label>
           {t('notes')}
           <textarea
@@ -285,7 +517,11 @@ export function ActivityForm({
                   {t('delete')}
                 </button>
               )}
-              <button type="button" className="btn-secondary" onClick={onClose}>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => void handleCancel()}
+              >
                 {t('cancel')}
               </button>
               <button type="submit" className="btn-primary" disabled={saving}>
@@ -295,6 +531,31 @@ export function ActivityForm({
           )}
         </div>
       </form>
+
+      {lightboxUrl && (
+        <div
+          className="photo-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('photosOpen')}
+        >
+          <button
+            type="button"
+            className="photo-lightbox-backdrop"
+            aria-label={t('close')}
+            onClick={() => setLightboxUrl(null)}
+          />
+          <img className="photo-lightbox-img" src={lightboxUrl} alt="" />
+          <button
+            type="button"
+            className="photo-lightbox-close"
+            onClick={() => setLightboxUrl(null)}
+            aria-label={t('close')}
+          >
+            ×
+          </button>
+        </div>
+      )}
     </div>
   )
 }

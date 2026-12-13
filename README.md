@@ -13,8 +13,10 @@ Mobile-friendly map app for logging ghost diving activities around Hong Kong wat
 
 | Role | Who | Can do |
 |------|-----|--------|
-| **Admin** | Email in `VITE_SITE_EMAIL` / `VITE_ADMIN_EMAIL` (and matching SQL) | Add, edit, delete logs |
-| **Viewer** | Anyone who signs up or signs in with another email | Search and view logs only |
+| **Admin** | Email in `VITE_SITE_EMAIL` / `VITE_ADMIN_EMAIL` (and matching SQL) | Add, edit, delete logs; attach **0–3 compressed photos** per log |
+| **Viewer** | Anyone who signs up or signs in with another email | Search and view logs + photos (read-only) |
+
+Photos are resized in the browser (max edge ~1280px, JPEG) before upload. Videos are rejected. Files live in Supabase Storage (`activity-photos`), not in the Postgres row.
 
 ## Develop (local storage only)
 
@@ -31,8 +33,9 @@ Without Supabase env vars, the app runs unlocked and saves logs in the browser.
 
 1. Create a project at [https://supabase.com/dashboard](https://supabase.com/dashboard)
 2. **SQL Editor** → paste [`supabase/schema.sql`](supabase/schema.sql) → **Run**  
-   (If the table already exists, you can run only [`supabase/rls-admin-viewers.sql`](supabase/rls-admin-viewers.sql) to tighten write policies.)
+   (If the table already exists, run [`supabase/rls-admin-viewers.sql`](supabase/rls-admin-viewers.sql) and [`supabase/activity-photos.sql`](supabase/activity-photos.sql) instead of the full schema.)
 3. In that SQL, confirm the admin email inside `is_activities_admin()` matches your admin account (default: `hkghostdiving@gmail.com`).
+4. Confirm Storage shows a private bucket named `activity-photos` after the SQL runs.
 
 ### 2. Auth settings (important)
 
