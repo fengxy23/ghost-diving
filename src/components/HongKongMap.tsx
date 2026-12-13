@@ -34,6 +34,13 @@ const ESEAGO_TILE_URL =
   'https://d1j5dd6m0swrwe.cloudfront.net/XYZTiles/1795744043/{z}/{x}/{y}.png'
 const ESEAGO_MAX_NATIVE_ZOOM = 16
 
+type DraftLocation = {
+  lat: number
+  lng: number
+  /** When editing an existing log, hide its static marker. */
+  activityId: string | null
+}
+
 type HongKongMapProps = {
   activities: DiveActivity[]
   onMapClick: (lat: number, lng: number) => void
@@ -43,6 +50,8 @@ type HongKongMapProps = {
   canEdit: boolean
   /** True while a dive-log sheet is open in the parent. */
   activityOpen?: boolean
+  draftLocation?: DraftLocation | null
+  onDraftLocationChange?: (lat: number, lng: number) => void
   /** Close dive-log sheet before opening weather (or other overlays). */
   onDismissActivity?: () => void
   /** Admin-only: download all logs as Excel-friendly CSV. */
@@ -58,6 +67,8 @@ export function HongKongMap({
   onQueryChange,
   canEdit,
   activityOpen = false,
+  draftLocation = null,
+  onDraftLocationChange,
   onDismissActivity,
   onExportLogs,
   onSignOut,
@@ -232,15 +243,41 @@ export function HongKongMap({
 
         <MapClickHandler onMapClick={onMapClick} />
 
-        {activities.map((activity) => (
+        {activities
+          .filter((activity) => {
+            // While admin is relocating this log, hide its static pin
+            // (a draggable draft pin is shown instead).
+            if (
+              canEdit &&
+              draftLocation?.activityId &&
+              activity.id === draftLocation.activityId
+            ) {
+              return false
+            }
+            return true
+          })
+          .map((activity) => (
+            <Marker
+              key={activity.id}
+              position={[activity.lat, activity.lng]}
+              eventHandlers={{
+                click: () => onMarkerClick(activity),
+              }}
+            />
+          ))}
+
+        {draftLocation && canEdit && onDraftLocationChange && (
           <Marker
-            key={activity.id}
-            position={[activity.lat, activity.lng]}
+            position={[draftLocation.lat, draftLocation.lng]}
+            draggable
             eventHandlers={{
-              click: () => onMarkerClick(activity),
+              dragend: (event) => {
+                const { lat, lng } = event.target.getLatLng()
+                onDraftLocationChange(lat, lng)
+              },
             }}
           />
-        ))}
+        )}
 
         <ZoomControl position="bottomright" />
       </MapContainer>

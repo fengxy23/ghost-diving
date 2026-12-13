@@ -22,8 +22,19 @@ type ActivityFormProps = {
   onSave: (input: DiveActivityInput) => Promise<void>
   onDelete?: (id: string) => Promise<void>
   onClose: () => void
+  /** Admin: update draft coordinates from lat/lng fields. */
+  onLocationChange?: (lat: number, lng: number) => void
   /** When true, fields are view-only (no save/delete). */
   readOnly?: boolean
+}
+
+function formatCoord(n: number): string {
+  return n.toFixed(5)
+}
+
+function parseCoord(value: string): number | null {
+  const n = Number(value.trim())
+  return Number.isFinite(n) ? n : null
 }
 
 type PhotoDraft = {
@@ -67,6 +78,7 @@ export function ActivityForm({
   onSave,
   onDelete,
   onClose,
+  onLocationChange,
   readOnly = false,
 }: ActivityFormProps) {
   const { t } = useLocale()
@@ -77,6 +89,8 @@ export function ActivityForm({
 
   const [date, setDate] = useState(existing?.date ?? todayIsoDate())
   const [people, setPeople] = useState(existing?.people ?? '')
+  const [latInput, setLatInput] = useState(formatCoord(draft.lat))
+  const [lngInput, setLngInput] = useState(formatCoord(draft.lng))
   const [waterTempC, setWaterTempC] = useState(
     existing?.waterTempC != null ? String(existing.waterTempC) : '',
   )
@@ -98,6 +112,13 @@ export function ActivityForm({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const initialPathsRef = useRef<string[]>(existing?.photoPaths ?? [])
+  const existingId = existing?.id
+
+  // Keep coordinate fields in sync when the map pin moves.
+  useEffect(() => {
+    setLatInput(formatCoord(draft.lat))
+    setLngInput(formatCoord(draft.lng))
+  }, [draft.lat, draft.lng])
 
   useEffect(() => {
     setDate(existing?.date ?? todayIsoDate())
@@ -137,7 +158,23 @@ export function ActivityForm({
     return () => {
       cancelled = true
     }
-  }, [existing, draft.lat, draft.lng])
+  }, [existingId, existing])
+
+  function commitCoordInputs(nextLat: string, nextLng: string) {
+    const lat = parseCoord(nextLat)
+    const lng = parseCoord(nextLng)
+    if (lat == null || lng == null) {
+      setError(t('locationInvalid'))
+      return
+    }
+    // Soft HK bounds — warn but still allow fine tweaks near the edge.
+    if (lat < 22.05 || lat > 22.65 || lng < 113.7 || lng > 114.55) {
+      setError(t('locationOutOfRange'))
+    } else {
+      setError(null)
+    }
+    onLocationChange?.(lat, lng)
+  }
 
   async function handleAddFiles(fileList: FileList | null) {
     if (readOnly || !fileList?.length) return
@@ -232,10 +269,13 @@ export function ActivityForm({
         }
       }
 
+      const lat = parseCoord(latInput) ?? draft.lat
+      const lng = parseCoord(lngInput) ?? draft.lng
+
       await onSave({
         id: activityId,
-        lat: draft.lat,
-        lng: draft.lng,
+        lat,
+        lng,
         date,
         people: people.trim(),
         waterTempC: parseOptionalNumber(waterTempC),
@@ -306,7 +346,7 @@ export function ActivityForm({
                 : t('newDiveLog')}
           </h2>
           <p className="activity-coords">
-            {draft.lat.toFixed(5)}, {draft.lng.toFixed(5)}
+            {formatCoord(draft.lat)}, {formatCoord(draft.lng)}
             {readOnly ? ` · ${t('viewOnly')}` : ''}
           </p>
         </div>
@@ -321,6 +361,43 @@ export function ActivityForm({
       </header>
 
       <form className="activity-form" onSubmit={handleSubmit}>
+        <fieldset className="activity-fieldset" disabled={readOnly}>
+          <legend>{t('location')}</legend>
+          {!readOnly && (
+            <p className="activity-location-hint">{t('locationRelocateHint')}</p>
+          )}
+          <div className="activity-row">
+            <label>
+              {t('latitude')}
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.00001"
+                value={latInput}
+                readOnly={readOnly}
+                onChange={(e) => setLatInput(e.target.value)}
+                onBlur={() => {
+                  if (!readOnly) commitCoordInputs(latInput, lngInput)
+                }}
+              />
+            </label>
+            <label>
+              {t('longitude')}
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.00001"
+                value={lngInput}
+                readOnly={readOnly}
+                onChange={(e) => setLngInput(e.target.value)}
+                onBlur={() => {
+                  if (!readOnly) commitCoordInputs(latInput, lngInput)
+                }}
+              />
+            </label>
+          </div>
+        </fieldset>
+
         <label>
           {t('date')}
           <input
