@@ -8,6 +8,7 @@ import {
 import type { LatLngExpression, LatLngBoundsExpression } from 'leaflet'
 import type { DiveActivity } from '../types/activity'
 import { MapClickHandler } from './MapClickHandler'
+import { WeatherPanel } from './WeatherPanel'
 import { setupLeafletDefaultIcon } from '../leafletIcon'
 import { useLocale } from '../i18n/LocaleContext'
 import 'leaflet/dist/leaflet.css'
@@ -55,6 +56,7 @@ export function HongKongMap({
   const { t, toggleLocale } = useLocale()
   const [showDepth, setShowDepth] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [weatherOpen, setWeatherOpen] = useState(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -70,7 +72,10 @@ export function HongKongMap({
             className={`map-fab${searchOpen || query.trim() ? ' is-on' : ''}`}
             aria-pressed={searchOpen}
             aria-label={searchOpen ? t('closeSearch') : t('search')}
-            onClick={() => setSearchOpen((open) => !open)}
+            onClick={() => {
+              setWeatherOpen(false)
+              setSearchOpen((open) => !open)
+            }}
           >
             {t('search')}
           </button>
@@ -91,6 +96,18 @@ export function HongKongMap({
             onClick={toggleLocale}
           >
             {t('langSwitch')}
+          </button>
+
+          <button
+            type="button"
+            className={`map-fab${weatherOpen ? ' is-on' : ''}`}
+            aria-pressed={weatherOpen}
+            onClick={() => {
+              setSearchOpen(false)
+              setWeatherOpen((open) => !open)
+            }}
+          >
+            {t('weatherBtn')}
           </button>
         </div>
 
@@ -165,6 +182,18 @@ export function HongKongMap({
 
         <ZoomControl position="bottomright" />
       </MapContainer>
+
+      {weatherOpen && (
+        <>
+          <button
+            type="button"
+            className="activity-backdrop"
+            aria-label={t('close')}
+            onClick={() => setWeatherOpen(false)}
+          />
+          <WeatherPanel onClose={() => setWeatherOpen(false)} />
+        </>
+      )}
     </div>
   )
 }

@@ -156,7 +156,7 @@
   top: 0;
   left: 0;
   right: 0;
-  z-index: 1000;
+  z-index: 1300;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -429,13 +429,256 @@
   cursor: not-allowed;
 }
 
+.weather-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1200;
+  max-height: min(90dvh, 760px);
+  display: flex;
+  flex-direction: column;
+  background: #f7fafc;
+  color: #102a3c;
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.22);
+  overflow: hidden;
+}
+
+.weather-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 0.25rem 1rem 1.1rem;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: calc(1.1rem + env(safe-area-inset-bottom, 0));
+}
+
+.wx-station {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: rgba(16, 42, 60, 0.85);
+}
+
+.wx-station select {
+  border: 1px solid rgba(11, 61, 92, 0.2);
+  border-radius: 8px;
+  padding: 0.5rem 0.65rem;
+  font: 0.9rem/1.3 'Segoe UI', system-ui, sans-serif;
+  background: #fff;
+  color: #102a3c;
+}
+
+.wx-status {
+  margin: 0;
+  font-size: 0.9rem;
+  color: rgba(16, 42, 60, 0.75);
+}
+
+.wx-status-error {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  align-items: flex-start;
+}
+
+.wx-briefing {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.75rem 0.8rem;
+  border-radius: 12px;
+  background: rgba(11, 61, 92, 0.06);
+}
+
+.wx-briefing h3,
+.wx-next h3 {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #0b3d5c;
+}
+
+.wx-briefing p,
+.wx-outlook,
+.wx-general {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: rgba(16, 42, 60, 0.9);
+}
+
+.wx-briefing-temps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.85rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #0b3d5c;
+}
+
+.wx-tips {
+  font-size: 0.8rem;
+}
+
+.wx-tips ul {
+  margin: 0.3rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.wx-updated {
+  font-size: 0.72rem !important;
+  color: rgba(16, 42, 60, 0.55) !important;
+}
+
+.wx-day-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.wx-day {
+  border: 1px solid rgba(11, 61, 92, 0.12);
+  border-radius: 12px;
+  padding: 0.7rem 0.75rem;
+  background: #fff;
+}
+
+.wx-day.is-today {
+  border-color: rgba(11, 61, 92, 0.35);
+  box-shadow: 0 1px 6px rgba(11, 61, 92, 0.08);
+}
+
+.wx-day-head {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.wx-icon {
+  flex-shrink: 0;
+}
+
+.wx-day-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.wx-day-title strong {
+  font-size: 0.9rem;
+}
+
+.wx-day-title span {
+  font-size: 0.72rem;
+  color: rgba(16, 42, 60, 0.6);
+}
+
+.wx-cue {
+  flex-shrink: 0;
+  border-radius: 999px;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.wx-cue-good {
+  background: rgba(16, 120, 72, 0.12);
+  color: #0b5a3c;
+}
+
+.wx-cue-caution {
+  background: rgba(180, 120, 20, 0.15);
+  color: #8a5a00;
+}
+
+.wx-cue-poor {
+  background: rgba(180, 35, 24, 0.12);
+  color: #b42318;
+}
+
+.wx-day-weather {
+  margin: 0.55rem 0 0.45rem;
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+
+.wx-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem 0.65rem;
+  margin: 0;
+}
+
+.wx-metrics-wide {
+  grid-column: 1 / -1;
+}
+
+.wx-metrics dt {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: rgba(16, 42, 60, 0.55);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.wx-metrics dd {
+  margin: 0.1rem 0 0;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.wx-tide-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.wx-tide-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: baseline;
+}
+
+.wx-tide-high,
+.wx-tide-low {
+  font-size: 0.68rem;
+  font-weight: 700;
+  min-width: 2.6rem;
+}
+
+.wx-tide-high {
+  color: #0b5a8c;
+}
+
+.wx-tide-low {
+  color: #6b4f2a;
+}
+
+.wx-general {
+  font-size: 0.78rem !important;
+  color: rgba(16, 42, 60, 0.7) !important;
+  padding-bottom: 0.35rem;
+}
+
 @media (min-width: 720px) {
-  .activity-sheet {
+  .activity-sheet,
+  .weather-sheet {
     left: auto;
     right: 1rem;
     bottom: 1rem;
-    width: min(420px, calc(100% - 2rem));
-    max-height: min(85dvh, 680px);
+    width: min(440px, calc(100% - 2rem));
+    max-height: min(85dvh, 720px);
     border-radius: 14px;
   }
 
