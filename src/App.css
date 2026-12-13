@@ -118,51 +118,11 @@
   cursor: pointer;
 }
 
-.app-header {
-  flex-shrink: 0;
-  padding: 0.65rem 1rem 0.7rem;
-  background: #0b3d5c;
-  color: #f5f8fa;
-  z-index: 1000;
-}
-
-.app-header-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.app-header h1 {
-  margin: 0;
-  font-size: 1.15rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.app-header p {
-  margin: 0.15rem 0 0;
-  font-size: 0.8rem;
-  opacity: 0.85;
-}
-
-.activity-count {
-  flex-shrink: 0;
-  font-size: 0.75rem;
-  opacity: 0.9;
-  padding-top: 0.2rem;
-}
-
-.header-error {
-  margin: 0.45rem 0 0;
-  font-size: 0.8rem;
-  color: #ffc9c9;
-}
-
 .app-map {
   flex: 1;
   min-height: 0;
   position: relative;
+  height: 100%;
 }
 
 .map-shell {
@@ -176,30 +136,55 @@
   height: 100%;
 }
 
-.map-fab-stack {
+.map-load-error {
   position: absolute;
-  top: 0.75rem;
+  left: 0.75rem;
   right: 0.75rem;
-  z-index: 1000;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.45rem;
-  max-width: calc(100% - 1.5rem);
+  bottom: 1rem;
+  z-index: 1050;
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  background: rgba(180, 35, 24, 0.92);
+  color: #fff;
+  font: 600 0.8rem/1.3 'Segoe UI', system-ui, sans-serif;
+  pointer-events: none;
 }
 
-.map-search-row {
+.map-toolbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1000;
   display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: calc(0.55rem + env(safe-area-inset-top, 0px)) 0.65rem 0.35rem;
+  pointer-events: none;
+}
+
+.map-toolbar-left {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
   gap: 0.4rem;
-  width: 100%;
+  min-width: 0;
+  pointer-events: auto;
+}
+
+.map-search-panel {
+  position: absolute;
+  top: calc(3rem + env(safe-area-inset-top, 0px));
+  left: 0.65rem;
+  right: 0.65rem;
+  z-index: 1000;
+  pointer-events: auto;
 }
 
 .map-search-input {
-  flex: 1;
-  min-width: 0;
-  width: min(220px, 55vw);
+  width: 100%;
   border: 1px solid rgba(11, 61, 92, 0.25);
   border-radius: 8px;
   padding: 0.55rem 0.7rem;
@@ -212,14 +197,15 @@
 .map-fab {
   border: 1px solid rgba(11, 61, 92, 0.25);
   border-radius: 8px;
-  padding: 0.55rem 0.85rem;
+  padding: 0.45rem 0.7rem;
   background: rgba(255, 255, 255, 0.94);
   color: #0b3d5c;
-  font: 600 0.85rem/1.2 'Segoe UI', system-ui, sans-serif;
+  font: 600 0.78rem/1.2 'Segoe UI', system-ui, sans-serif;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   white-space: nowrap;
+  pointer-events: auto;
 }
 
 .map-fab:hover,
@@ -233,6 +219,39 @@
   background: #0b3d5c;
   color: #f5f8fa;
   border-color: #0b3d5c;
+}
+
+.map-fab-account {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.12rem;
+  margin-left: auto;
+  padding: 0.35rem 0.7rem 0.4rem;
+  flex-shrink: 0;
+}
+
+.map-role-chip {
+  font-size: 0.65rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.map-signout-label {
+  font-size: 0.78rem;
+}
+
+@media (max-width: 420px) {
+  .map-fab {
+    padding: 0.4rem 0.55rem;
+    font-size: 0.72rem;
+  }
+
+  .map-toolbar-left {
+    gap: 0.3rem;
+    max-width: calc(100% - 5.5rem);
+  }
 }
 
 .activity-backdrop {

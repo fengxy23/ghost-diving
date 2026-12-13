@@ -39,6 +39,7 @@ type HongKongMapProps = {
   onMarkerClick: (activity: DiveActivity) => void
   query: string
   onQueryChange: (query: string) => void
+  canEdit: boolean
   onSignOut?: () => void
 }
 
@@ -48,6 +49,7 @@ export function HongKongMap({
   onMarkerClick,
   query,
   onQueryChange,
+  canEdit,
   onSignOut,
 }: HongKongMapProps) {
   const { t, toggleLocale } = useLocale()
@@ -61,60 +63,65 @@ export function HongKongMap({
 
   return (
     <div className="map-shell">
-      <div className="map-fab-stack">
-        <div className={`map-search-row${searchOpen ? ' is-open' : ''}`}>
-          {searchOpen && (
-            <input
-              ref={searchInputRef}
-              type="search"
-              className="map-search-input"
-              placeholder={t('searchPlaceholder')}
-              value={query}
-              onChange={(e) => onQueryChange(e.target.value)}
-              aria-label={t('search')}
-            />
-          )}
+      <div className="map-toolbar">
+        <div className="map-toolbar-left">
           <button
             type="button"
             className={`map-fab${searchOpen || query.trim() ? ' is-on' : ''}`}
             aria-pressed={searchOpen}
             aria-label={searchOpen ? t('closeSearch') : t('search')}
-            onClick={() => {
-              if (searchOpen) {
-                setSearchOpen(false)
-              } else {
-                setSearchOpen(true)
-              }
-            }}
+            onClick={() => setSearchOpen((open) => !open)}
           >
             {t('search')}
           </button>
+
+          <button
+            type="button"
+            className={`map-fab${showDepth ? ' is-on' : ''}`}
+            aria-pressed={showDepth}
+            onClick={() => setShowDepth((v) => !v)}
+          >
+            {showDepth ? t('hideDepth') : t('showDepth')}
+          </button>
+
+          <button
+            type="button"
+            className="map-fab"
+            aria-label={t('langSwitchAria')}
+            onClick={toggleLocale}
+          >
+            {t('langSwitch')}
+          </button>
         </div>
 
-        <button
-          type="button"
-          className="map-fab"
-          aria-label={t('langSwitchAria')}
-          onClick={toggleLocale}
-        >
-          {t('langSwitch')}
-        </button>
-
-        <button
-          type="button"
-          className={`map-fab${showDepth ? ' is-on' : ''}`}
-          aria-pressed={showDepth}
-          onClick={() => setShowDepth((v) => !v)}
-        >
-          {showDepth ? t('hideDepth') : t('showDepth')}
-        </button>
-
         {onSignOut && (
-          <button type="button" className="map-fab" onClick={onSignOut}>
-            {t('signOut')}
+          <button
+            type="button"
+            className="map-fab map-fab-account"
+            onClick={onSignOut}
+            title={canEdit ? t('roleAdminHint') : t('roleVisitorHint')}
+          >
+            <span className="map-role-chip">
+              {canEdit ? t('admin') : t('viewer')}
+            </span>
+            <span className="map-signout-label">{t('signOut')}</span>
           </button>
         )}
       </div>
+
+      {searchOpen && (
+        <div className="map-search-panel">
+          <input
+            ref={searchInputRef}
+            type="search"
+            className="map-search-input"
+            placeholder={t('searchPlaceholder')}
+            value={query}
+            onChange={(e) => onQueryChange(e.target.value)}
+            aria-label={t('search')}
+          />
+        </div>
+      )}
 
       <MapContainer
         center={HK_CENTER}

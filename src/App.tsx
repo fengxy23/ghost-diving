@@ -152,35 +152,21 @@ function App() {
     return <AuthGate onAuthenticated={handleAuthenticated} />
   }
 
-  const subtitle = !supabaseMode
-    ? t('subtitleLocal')
-    : canEdit
-      ? t('subtitleAdmin')
-      : t('subtitleViewer')
-
   return (
     <div className="app">
-      <header className="app-header">
-        <div className="app-header-top">
-          <div>
-            <h1>{t('brand')}</h1>
-            <p>{subtitle}</p>
-          </div>
-          <span className="activity-count">
-            {visibleActivities.length}
-            {query.trim() ? ` / ${activities.length}` : ''} {t('logs')}
-          </span>
-        </div>
-        {loadError && <p className="header-error">{loadError}</p>}
-      </header>
-
       <main className="app-map">
+        {loadError && (
+          <p className="map-load-error" role="alert">
+            {loadError}
+          </p>
+        )}
         <HongKongMap
           activities={visibleActivities}
           onMapClick={handleMapClick}
           onMarkerClick={handleMarkerClick}
           query={query}
           onQueryChange={setQuery}
+          canEdit={canEdit}
           onSignOut={supabaseMode ? handleSignOut : undefined}
         />
         {draft && (
