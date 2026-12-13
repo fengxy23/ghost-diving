@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   MapContainer,
   Marker,
@@ -7,9 +7,10 @@ import {
 } from 'react-leaflet'
 import type { LatLngExpression, LatLngBoundsExpression } from 'leaflet'
 import type { DiveActivity } from '../types/activity'
-import { useLocale } from '../i18n/LocaleContext'
 import { MapClickHandler } from './MapClickHandler'
+import { WeatherPanel } from './WeatherPanel'
 import { setupLeafletDefaultIcon } from '../leafletIcon'
+import { useLocale } from '../i18n/LocaleContext'
 import 'leaflet/dist/leaflet.css'
 
 setupLeafletDefaultIcon()
@@ -37,28 +38,127 @@ type HongKongMapProps = {
   activities: DiveActivity[]
   onMapClick: (lat: number, lng: number) => void
   onMarkerClick: (activity: DiveActivity) => void
+  query: string
+  onQueryChange: (query: string) => void
+  canEdit: boolean
+  /** True while a dive-log sheet is open in the parent. */
+  activityOpen?: boolean
+  /** Close dive-log sheet before opening weather (or other overlays). */
+  onDismissActivity?: () => void
+  onSignOut?: () => void
 }
 
 export function HongKongMap({
   activities,
   onMapClick,
   onMarkerClick,
+  query,
+  onQueryChange,
+  canEdit,
+  activityOpen = false,
+  onDismissActivity,
+  onSignOut,
 }: HongKongMapProps) {
-  const { t } = useLocale()
+  const { t, toggleLocale } = useLocale()
   const [showDepth, setShowDepth] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [weatherOpen, setWeatherOpen] = useState(false)
+  const searchInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus()
+  }, [searchOpen])
+
+  // Opening a dive log takes the sheet; dismiss weather underneath.
+  useEffect(() => {
+    if (activityOpen) setWeatherOpen(false)
+  }, [activityOpen])
+
+  function openWeather() {
+    onDismissActivity?.()
+    setSearchOpen(false)
+    setWeatherOpen(true)
+  }
 
   return (
     <div className="map-shell">
-      <div className="map-fab-stack map-fab-stack-right">
-        <button
-          type="button"
-          className={`map-fab${showDepth ? ' is-on' : ''}`}
-          aria-pressed={showDepth}
-          onClick={() => setShowDepth((v) => !v)}
-        >
-          {showDepth ? t('hideDepth') : t('showDepth')}
-        </button>
+      <div className="map-toolbar">
+        <div className="map-toolbar-left">
+          <button
+            type="button"
+            className={`map-fab map-fab-depth${showDepth ? ' is-on' : ''}`}
+            aria-pressed={showDepth}
+            onClick={() => setShowDepth((v) => !v)}
+          >
+            {showDepth ? t('hideDepth') : t('showDepth')}
+          </button>
+
+          <button
+            type="button"
+            className={`map-fab map-fab-search${searchOpen || query.trim() ? ' is-on' : ''}`}
+            aria-pressed={searchOpen}
+            aria-label={searchOpen ? t('closeSearch') : t('search')}
+            onClick={() => {
+              setWeatherOpen(false)
+              setSearchOpen((open) => !open)
+            }}
+          >
+            {t('search')}
+          </button>
+
+          <button
+            type="button"
+            className={`map-fab map-fab-weather${weatherOpen ? ' is-on' : ''}`}
+            aria-pressed={weatherOpen}
+            onClick={() => {
+              if (weatherOpen) {
+                setWeatherOpen(false)
+              } else {
+                openWeather()
+              }
+            }}
+          >
+            {t('weatherBtn')}
+          </button>
+
+          <button
+            type="button"
+            className="map-fab map-fab-lang"
+            aria-label={t('langSwitchAria')}
+            onClick={toggleLocale}
+          >
+            {t('langSwitch')}
+          </button>
+        </div>
+
+        {onSignOut && (
+          <button
+            type="button"
+            className="map-fab map-fab-account"
+            onClick={onSignOut}
+            title={canEdit ? t('roleAdminHint') : t('roleVisitorHint')}
+          >
+            <span className="map-role-chip">
+              {canEdit ? t('admin') : t('viewer')}
+            </span>
+            <span className="map-signout-label">{t('signOut')}</span>
+          </button>
+        )}
       </div>
+
+      {searchOpen && (
+        <div className="map-search-panel">
+          <input
+            ref={searchInputRef}
+            type="search"
+            className="map-search-input"
+            placeholder={t('searchPlaceholder')}
+            value={query}
+            onChange={(e) => onQueryChange(e.target.value)}
+            aria-label={t('search')}
+          />
+        </div>
+      )}
 
       <MapContainer
         center={HK_CENTER}
@@ -102,6 +202,18 @@ export function HongKongMap({
 
         <ZoomControl position="bottomright" />
       </MapContainer>
+
+      {weatherOpen && (
+        <>
+          <button
+            type="button"
+            className="activity-backdrop"
+            aria-label={t('close')}
+            onClick={() => setWeatherOpen(false)}
+          />
+          <WeatherPanel onClose={() => setWeatherOpen(false)} />
+        </>
+      )}
     </div>
   )
 }

@@ -21,8 +21,8 @@ const LocaleContext = createContext<LocaleContextValue | null>(null)
 
 function readStoredLocale(): Locale {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw === 'en' || raw === 'zh-Hant') return raw
+    const stored = localStorage.getItem(STORAGE_KEY)
+    if (stored === 'en' || stored === 'zh-Hant') return stored
   } catch {
     /* ignore */
   }
@@ -60,8 +60,10 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   )
 }
 
-export function useLocale(): LocaleContextValue {
+export function useLocale() {
   const ctx = useContext(LocaleContext)
-  if (!ctx) throw new Error('useLocale must be used within LocaleProvider')
+  if (!ctx) {
+    throw new Error('useLocale must be used within LocaleProvider')
+  }
   return ctx
 }
