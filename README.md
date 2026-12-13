@@ -13,7 +13,7 @@ Mobile-friendly map app for logging ghost diving activities around Hong Kong wat
 
 | Role | Who | Can do |
 |------|-----|--------|
-| **Admin** | Email in `VITE_SITE_EMAIL` / `VITE_ADMIN_EMAIL` (and matching SQL) | Add, edit, delete logs; attach **0–3 compressed photos** per log |
+| **Admin** | Email in `VITE_SITE_EMAIL` / `VITE_ADMIN_EMAIL` (and matching SQL) | Add, edit, delete logs; attach **0–3 compressed photos** per log; **Export** all logs as CSV (Excel) |
 | **Viewer** | Anyone who signs up or signs in with another email | Search and view logs + photos (read-only) |
 
 Photos are resized in the browser (max edge ~1280px, JPEG) before upload. Videos are rejected. Files live in Supabase Storage (`activity-photos`), not in the Postgres row.
