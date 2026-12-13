@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { signInWithEmail, signUpWithEmail } from '../auth/siteAuth'
+import { useLocale } from '../i18n/LocaleContext'
 
 type AuthGateProps = {
   onAuthenticated: () => void
@@ -8,6 +9,7 @@ type AuthGateProps = {
 type AuthMode = 'sign-in' | 'sign-up'
 
 export function AuthGate({ onAuthenticated }: AuthGateProps) {
+  const { t, toggleLocale } = useLocale()
   const [mode, setMode] = useState<AuthMode>('sign-in')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -47,11 +49,19 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
   return (
     <div className="password-gate">
       <form className="password-card" onSubmit={handleSubmit}>
-        <h1>Ghost Diving</h1>
+        <div className="auth-card-top">
+          <h1>{t('brand')}</h1>
+          <button
+            type="button"
+            className="auth-lang-btn"
+            aria-label={t('langSwitchAria')}
+            onClick={toggleLocale}
+          >
+            {t('langSwitch')}
+          </button>
+        </div>
         <p>
-          {mode === 'sign-in'
-            ? 'Sign in to view dive logs. Only the admin can add or edit.'
-            : 'Create an account to browse and search dive logs (read-only).'}
+          {mode === 'sign-in' ? t('authSignInLead') : t('authSignUpLead')}
         </p>
 
         <div className="auth-mode-tabs" role="tablist" aria-label="Auth mode">
@@ -66,7 +76,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
               setInfo(null)
             }}
           >
-            Sign in
+            {t('authSignIn')}
           </button>
           <button
             type="button"
@@ -79,12 +89,12 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
               setInfo(null)
             }}
           >
-            Sign up
+            {t('authSignUp')}
           </button>
         </div>
 
         <label>
-          Email
+          {t('authEmail')}
           <input
             type="email"
             autoComplete="email"
@@ -96,7 +106,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
         </label>
 
         <label>
-          Password
+          {t('authPassword')}
           <input
             type="password"
             autoComplete={
@@ -115,11 +125,11 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
         <button type="submit" className="btn-primary" disabled={busy}>
           {busy
             ? mode === 'sign-in'
-              ? 'Signing in…'
-              : 'Creating account…'
+              ? t('authSigningIn')
+              : t('authCreating')
             : mode === 'sign-in'
-              ? 'Sign in'
-              : 'Create account'}
+              ? t('authSignIn')
+              : t('authCreateAccount')}
         </button>
       </form>
     </div>

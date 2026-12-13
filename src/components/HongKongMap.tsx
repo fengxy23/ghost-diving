@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   MapContainer,
   Marker,
@@ -9,6 +9,7 @@ import type { LatLngExpression, LatLngBoundsExpression } from 'leaflet'
 import type { DiveActivity } from '../types/activity'
 import { MapClickHandler } from './MapClickHandler'
 import { setupLeafletDefaultIcon } from '../leafletIcon'
+import { useLocale } from '../i18n/LocaleContext'
 import 'leaflet/dist/leaflet.css'
 
 setupLeafletDefaultIcon()
@@ -36,25 +37,84 @@ type HongKongMapProps = {
   activities: DiveActivity[]
   onMapClick: (lat: number, lng: number) => void
   onMarkerClick: (activity: DiveActivity) => void
+  query: string
+  onQueryChange: (query: string) => void
+  onSignOut?: () => void
 }
 
 export function HongKongMap({
   activities,
   onMapClick,
   onMarkerClick,
+  query,
+  onQueryChange,
+  onSignOut,
 }: HongKongMapProps) {
+  const { t, toggleLocale } = useLocale()
   const [showDepth, setShowDepth] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const searchInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus()
+  }, [searchOpen])
 
   return (
     <div className="map-shell">
-      <button
-        type="button"
-        className={`depth-toggle${showDepth ? ' is-on' : ''}`}
-        aria-pressed={showDepth}
-        onClick={() => setShowDepth((v) => !v)}
-      >
-        {showDepth ? 'Hide sea depth' : 'Show sea depth'}
-      </button>
+      <div className="map-fab-stack">
+        <div className={`map-search-row${searchOpen ? ' is-open' : ''}`}>
+          {searchOpen && (
+            <input
+              ref={searchInputRef}
+              type="search"
+              className="map-search-input"
+              placeholder={t('searchPlaceholder')}
+              value={query}
+              onChange={(e) => onQueryChange(e.target.value)}
+              aria-label={t('search')}
+            />
+          )}
+          <button
+            type="button"
+            className={`map-fab${searchOpen || query.trim() ? ' is-on' : ''}`}
+            aria-pressed={searchOpen}
+            aria-label={searchOpen ? t('closeSearch') : t('search')}
+            onClick={() => {
+              if (searchOpen) {
+                setSearchOpen(false)
+              } else {
+                setSearchOpen(true)
+              }
+            }}
+          >
+            {t('search')}
+          </button>
+        </div>
+
+        <button
+          type="button"
+          className="map-fab"
+          aria-label={t('langSwitchAria')}
+          onClick={toggleLocale}
+        >
+          {t('langSwitch')}
+        </button>
+
+        <button
+          type="button"
+          className={`map-fab${showDepth ? ' is-on' : ''}`}
+          aria-pressed={showDepth}
+          onClick={() => setShowDepth((v) => !v)}
+        >
+          {showDepth ? t('hideDepth') : t('showDepth')}
+        </button>
+
+        {onSignOut && (
+          <button type="button" className="map-fab" onClick={onSignOut}>
+            {t('signOut')}
+          </button>
+        )}
+      </div>
 
       <MapContainer
         center={HK_CENTER}

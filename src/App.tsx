@@ -12,16 +12,17 @@ import {
   isSupabaseConfigured,
   lockSite,
 } from './auth/siteAuth'
+import { useLocale } from './i18n/LocaleContext'
 import { activityStore } from './storage'
 import type { DiveActivity, DiveActivityInput } from './types/activity'
 import './App.css'
 
 function App() {
+  const { t } = useLocale()
   const supabaseMode = isSupabaseConfigured()
   const [authReady, setAuthReady] = useState(!supabaseMode)
   const [unlocked, setUnlocked] = useState(!supabaseMode)
   const [canEdit, setCanEdit] = useState(!supabaseMode)
-  const [userEmail, setUserEmail] = useState<string | null>(null)
   const [activities, setActivities] = useState<DiveActivity[]>([])
   const [query, setQuery] = useState('')
   const [draft, setDraft] = useState<ActivityDraft | null>(null)
@@ -30,13 +31,10 @@ function App() {
   const syncAuthUser = useCallback(async () => {
     if (!supabaseMode) {
       setCanEdit(true)
-      setUserEmail(null)
       return
     }
     const user = await getAuthUser()
-    const email = user?.email ?? null
-    setUserEmail(email)
-    setCanEdit(isAdminEmail(email))
+    setCanEdit(isAdminEmail(user?.email))
   }, [supabaseMode])
 
   useEffect(() => {
@@ -52,13 +50,11 @@ function App() {
         } else {
           setUnlocked(false)
           setCanEdit(false)
-          setUserEmail(null)
         }
       } catch {
         if (!cancelled) {
           setUnlocked(false)
           setCanEdit(false)
-          setUserEmail(null)
         }
       } finally {
         if (!cancelled) setAuthReady(true)
@@ -130,13 +126,13 @@ function App() {
     await refresh()
   }
 
-  async function handleLock() {
+  async function handleSignOut() {
     await lockSite()
     setUnlocked(false)
     setCanEdit(false)
-    setUserEmail(null)
     setActivities([])
     setDraft(null)
+    setQuery('')
   }
 
   async function handleAuthenticated() {
@@ -147,7 +143,7 @@ function App() {
   if (!authReady) {
     return (
       <div className="app app-loading">
-        <p>Loading…</p>
+        <p>{t('loading')}</p>
       </div>
     )
   }
@@ -156,48 +152,25 @@ function App() {
     return <AuthGate onAuthenticated={handleAuthenticated} />
   }
 
+  const subtitle = !supabaseMode
+    ? t('subtitleLocal')
+    : canEdit
+      ? t('subtitleAdmin')
+      : t('subtitleViewer')
+
   return (
     <div className="app">
       <header className="app-header">
         <div className="app-header-top">
           <div>
-            <h1>Ghost Diving</h1>
-            <p>
-              {supabaseMode
-                ? canEdit
-                  ? 'Admin — tap map to log'
-                  : 'View only — search and open markers'
-                : 'Hong Kong dive sites — tap map to log (local storage)'}
-            </p>
+            <h1>{t('brand')}</h1>
+            <p>{subtitle}</p>
           </div>
-          <div className="app-header-actions">
-            <span className="activity-count">
-              {visibleActivities.length}
-              {query.trim() ? ` / ${activities.length}` : ''} logs
-            </span>
-            {supabaseMode && (
-              <>
-                {userEmail && (
-                  <span className="user-chip" title={userEmail}>
-                    {canEdit ? 'Admin' : 'Viewer'}
-                  </span>
-                )}
-                <button type="button" className="lock-btn" onClick={handleLock}>
-                  Sign out
-                </button>
-              </>
-            )}
-          </div>
+          <span className="activity-count">
+            {visibleActivities.length}
+            {query.trim() ? ` / ${activities.length}` : ''} {t('logs')}
+          </span>
         </div>
-        <label className="search-field">
-          <span className="visually-hidden">Search activities</span>
-          <input
-            type="search"
-            placeholder="Search date, people, weather, notes…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
         {loadError && <p className="header-error">{loadError}</p>}
       </header>
 
@@ -206,13 +179,16 @@ function App() {
           activities={visibleActivities}
           onMapClick={handleMapClick}
           onMarkerClick={handleMarkerClick}
+          query={query}
+          onQueryChange={setQuery}
+          onSignOut={supabaseMode ? handleSignOut : undefined}
         />
         {draft && (
           <>
             <button
               type="button"
               className="activity-backdrop"
-              aria-label="Close form"
+              aria-label={t('close')}
               onClick={() => setDraft(null)}
             />
             <ActivityForm

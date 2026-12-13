@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { useLocale } from '../i18n/LocaleContext'
 import type { DiveActivity, DiveActivityInput } from '../types/activity'
 
 export type ActivityDraft = {
@@ -43,6 +44,7 @@ export function ActivityForm({
   onClose,
   readOnly = false,
 }: ActivityFormProps) {
+  const { t } = useLocale()
   const existing = draft.activity
   const isEdit = Boolean(existing)
 
@@ -113,7 +115,7 @@ export function ActivityForm({
 
   async function handleDelete() {
     if (readOnly || !existing || !onDelete) return
-    if (!window.confirm('Delete this dive activity?')) return
+    if (!window.confirm(t('deleteConfirm'))) return
     setSaving(true)
     setError(null)
     try {
@@ -133,21 +135,21 @@ export function ActivityForm({
         <div>
           <h2>
             {readOnly
-              ? 'Dive log'
+              ? t('diveLog')
               : isEdit
-                ? 'Edit dive log'
-                : 'New dive log'}
+                ? t('editDiveLog')
+                : t('newDiveLog')}
           </h2>
           <p className="activity-coords">
             {draft.lat.toFixed(5)}, {draft.lng.toFixed(5)}
-            {readOnly ? ' · view only' : ''}
+            {readOnly ? ` · ${t('viewOnly')}` : ''}
           </p>
         </div>
         <button
           type="button"
           className="activity-close"
           onClick={onClose}
-          aria-label="Close"
+          aria-label={t('close')}
         >
           ×
         </button>
@@ -155,7 +157,7 @@ export function ActivityForm({
 
       <form className="activity-form" onSubmit={handleSubmit}>
         <label>
-          Date
+          {t('date')}
           <input
             type="date"
             required
@@ -166,10 +168,10 @@ export function ActivityForm({
         </label>
 
         <label>
-          People
+          {t('people')}
           <input
             type="text"
-            placeholder="Team members"
+            placeholder={t('peoplePlaceholder')}
             value={people}
             disabled={readOnly}
             onChange={(e) => setPeople(e.target.value)}
@@ -177,10 +179,10 @@ export function ActivityForm({
         </label>
 
         <fieldset className="activity-fieldset" disabled={readOnly}>
-          <legend>Water conditions</legend>
+          <legend>{t('waterConditions')}</legend>
           <div className="activity-row">
             <label>
-              Temp (°C)
+              {t('tempC')}
               <input
                 type="number"
                 inputMode="decimal"
@@ -190,7 +192,7 @@ export function ActivityForm({
               />
             </label>
             <label>
-              Visibility (m)
+              {t('visibilityM')}
               <input
                 type="number"
                 inputMode="decimal"
@@ -202,10 +204,10 @@ export function ActivityForm({
             </label>
           </div>
           <label>
-            Current
+            {t('current')}
             <input
               type="text"
-              placeholder="None / mild / strong…"
+              placeholder={t('currentPlaceholder')}
               value={current}
               onChange={(e) => setCurrent(e.target.value)}
             />
@@ -213,10 +215,10 @@ export function ActivityForm({
         </fieldset>
 
         <label>
-          Weather
+          {t('weather')}
           <input
             type="text"
-            placeholder="Sunny, cloudy, wind…"
+            placeholder={t('weatherPlaceholder')}
             value={weather}
             disabled={readOnly}
             onChange={(e) => setWeather(e.target.value)}
@@ -224,10 +226,10 @@ export function ActivityForm({
         </label>
 
         <fieldset className="activity-fieldset" disabled={readOnly}>
-          <legend>Collected</legend>
+          <legend>{t('collected')}</legend>
           <div className="activity-row">
             <label>
-              Ghost net (kg)
+              {t('ghostNetKg')}
               <input
                 type="number"
                 inputMode="decimal"
@@ -239,7 +241,7 @@ export function ActivityForm({
               />
             </label>
             <label>
-              Other debris (kg)
+              {t('otherDebrisKg')}
               <input
                 type="number"
                 inputMode="decimal"
@@ -254,10 +256,10 @@ export function ActivityForm({
         </fieldset>
 
         <label>
-          Notes
+          {t('notes')}
           <textarea
             rows={3}
-            placeholder="Free-text comments"
+            placeholder={t('notesPlaceholder')}
             value={notes}
             disabled={readOnly}
             onChange={(e) => setNotes(e.target.value)}
@@ -269,7 +271,7 @@ export function ActivityForm({
         <div className="activity-actions">
           {readOnly ? (
             <button type="button" className="btn-primary" onClick={onClose}>
-              Close
+              {t('close')}
             </button>
           ) : (
             <>
@@ -280,14 +282,14 @@ export function ActivityForm({
                   onClick={handleDelete}
                   disabled={saving}
                 >
-                  Delete
+                  {t('delete')}
                 </button>
               )}
               <button type="button" className="btn-secondary" onClick={onClose}>
-                Cancel
+                {t('cancel')}
               </button>
               <button type="submit" className="btn-primary" disabled={saving}>
-                {saving ? 'Saving…' : 'Save'}
+                {saving ? t('saving') : t('save')}
               </button>
             </>
           )}
