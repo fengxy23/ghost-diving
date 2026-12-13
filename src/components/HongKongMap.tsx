@@ -64,9 +64,34 @@ export function HongKongMap({
   const [searchOpen, setSearchOpen] = useState(false)
   const [weatherOpen, setWeatherOpen] = useState(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const toolbarRef = useRef<HTMLDivElement>(null)
+  const shellRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus()
+  }, [searchOpen])
+
+  // Keep overlays below the (possibly wrapped) floating toolbar.
+  useEffect(() => {
+    const toolbar = toolbarRef.current
+    const shell = shellRef.current
+    if (!toolbar || !shell) return
+
+    const syncToolbarHeight = () => {
+      const height = Math.ceil(toolbar.getBoundingClientRect().height)
+      const value = `${height}px`
+      shell.style.setProperty('--map-toolbar-height', value)
+      // Activity sheet lives in .app-map (sibling of this shell).
+      const host = shell.closest('.app-map')
+      if (host instanceof HTMLElement) {
+        host.style.setProperty('--map-toolbar-height', value)
+      }
+    }
+
+    syncToolbarHeight()
+    const observer = new ResizeObserver(syncToolbarHeight)
+    observer.observe(toolbar)
+    return () => observer.disconnect()
   }, [searchOpen])
 
   // Opening a dive log takes the sheet; dismiss weather underneath.
@@ -81,84 +106,86 @@ export function HongKongMap({
   }
 
   return (
-    <div className="map-shell">
-      <div className="map-toolbar">
-        <div className="map-toolbar-left">
-          <button
-            type="button"
-            className={`map-fab map-fab-depth${showDepth ? ' is-on' : ''}`}
-            aria-pressed={showDepth}
-            onClick={() => setShowDepth((v) => !v)}
-          >
-            {showDepth ? t('hideDepth') : t('showDepth')}
-          </button>
+    <div className="map-shell" ref={shellRef}>
+      <div className="map-toolbar" ref={toolbarRef}>
+        <div className="map-toolbar-row">
+          <div className="map-toolbar-left">
+            <button
+              type="button"
+              className={`map-fab map-fab-depth${showDepth ? ' is-on' : ''}`}
+              aria-pressed={showDepth}
+              onClick={() => setShowDepth((v) => !v)}
+            >
+              {showDepth ? t('hideDepth') : t('showDepth')}
+            </button>
 
-          <button
-            type="button"
-            className={`map-fab map-fab-search${searchOpen || query.trim() ? ' is-on' : ''}`}
-            aria-pressed={searchOpen}
-            aria-label={searchOpen ? t('closeSearch') : t('search')}
-            onClick={() => {
-              setWeatherOpen(false)
-              setSearchOpen((open) => !open)
-            }}
-          >
-            {t('search')}
-          </button>
-
-          <button
-            type="button"
-            className={`map-fab map-fab-weather${weatherOpen ? ' is-on' : ''}`}
-            aria-pressed={weatherOpen}
-            onClick={() => {
-              if (weatherOpen) {
+            <button
+              type="button"
+              className={`map-fab map-fab-search${searchOpen || query.trim() ? ' is-on' : ''}`}
+              aria-pressed={searchOpen}
+              aria-label={searchOpen ? t('closeSearch') : t('search')}
+              onClick={() => {
                 setWeatherOpen(false)
-              } else {
-                openWeather()
-              }
-            }}
-          >
-            {t('weatherBtn')}
-          </button>
+                setSearchOpen((open) => !open)
+              }}
+            >
+              {t('search')}
+            </button>
 
-          <button
-            type="button"
-            className="map-fab map-fab-lang"
-            aria-label={t('langSwitchAria')}
-            onClick={toggleLocale}
-          >
-            {t('langSwitch')}
-          </button>
+            <button
+              type="button"
+              className={`map-fab map-fab-weather${weatherOpen ? ' is-on' : ''}`}
+              aria-pressed={weatherOpen}
+              onClick={() => {
+                if (weatherOpen) {
+                  setWeatherOpen(false)
+                } else {
+                  openWeather()
+                }
+              }}
+            >
+              {t('weatherBtn')}
+            </button>
+
+            <button
+              type="button"
+              className="map-fab map-fab-lang"
+              aria-label={t('langSwitchAria')}
+              onClick={toggleLocale}
+            >
+              {t('langSwitch')}
+            </button>
+          </div>
+
+          {onSignOut && (
+            <button
+              type="button"
+              className="map-fab map-fab-account"
+              onClick={onSignOut}
+              title={canEdit ? t('roleAdminHint') : t('roleVisitorHint')}
+            >
+              <span className="map-role-chip">
+                {canEdit ? t('admin') : t('viewer')}
+              </span>
+              <span className="map-signout-label">{t('signOut')}</span>
+            </button>
+          )}
         </div>
 
-        {onSignOut && (
-          <button
-            type="button"
-            className="map-fab map-fab-account"
-            onClick={onSignOut}
-            title={canEdit ? t('roleAdminHint') : t('roleVisitorHint')}
-          >
-            <span className="map-role-chip">
-              {canEdit ? t('admin') : t('viewer')}
-            </span>
-            <span className="map-signout-label">{t('signOut')}</span>
-          </button>
+        {searchOpen && (
+          <div className="map-search-panel">
+            <input
+              ref={searchInputRef}
+              type="search"
+              className="map-search-input"
+              placeholder={t('searchPlaceholder')}
+              value={query}
+              onChange={(e) => onQueryChange(e.target.value)}
+              aria-label={t('search')}
+            />
+          </div>
         )}
       </div>
-
-      {searchOpen && (
-        <div className="map-search-panel">
-          <input
-            ref={searchInputRef}
-            type="search"
-            className="map-search-input"
-            placeholder={t('searchPlaceholder')}
-            value={query}
-            onChange={(e) => onQueryChange(e.target.value)}
-            aria-label={t('search')}
-          />
-        </div>
-      )}
 
       <MapContainer
         center={HK_CENTER}

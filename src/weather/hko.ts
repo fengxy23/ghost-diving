@@ -187,13 +187,32 @@ function pickAirTemp(rhr: RhrResponse): {
     : { value: null, place: null }
 }
 
-export async function fetchWeatherBundle(options: {
+/** Soft client cache — HKO publishes no rate limit; avoid repeat hits on reopen. */
+const WEATHER_CACHE_TTL_MS = 15 * 60 * 1000
+
+type WeatherCacheEntry = {
+  expiresAt: number
+  data: WeatherBundle
+}
+
+const weatherCache = new Map<string, WeatherCacheEntry>()
+const weatherInflight = new Map<string, Promise<WeatherBundle>>()
+
+function weatherCacheKey(
+  lang: HkoLang,
+  tideStation: string,
+  days: number,
+): string {
+  return `${lang}|${tideStation}|${days}`
+}
+
+async function loadWeatherBundle(options: {
   lang: HkoLang
   tideStation: string
-  days?: number
+  days: number
 }): Promise<WeatherBundle> {
   const lang = options.lang
-  const dayCount = options.days ?? 7
+  const dayCount = options.days
   const now = new Date()
   // HKO times are HKT (UTC+8)
   const hkt = new Date(now.getTime() + 8 * 60 * 60 * 1000)
@@ -257,6 +276,42 @@ export async function fetchWeatherBundle(options: {
     warningTips: rhr.specialWxTips ?? [],
     days,
   }
+}
+
+export async function fetchWeatherBundle(options: {
+  lang: HkoLang
+  tideStation: string
+  days?: number
+}): Promise<WeatherBundle> {
+  const lang = options.lang
+  const dayCount = options.days ?? 7
+  const key = weatherCacheKey(lang, options.tideStation, dayCount)
+  const cached = weatherCache.get(key)
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data
+  }
+
+  const pending = weatherInflight.get(key)
+  if (pending) return pending
+
+  const request = loadWeatherBundle({
+    lang,
+    tideStation: options.tideStation,
+    days: dayCount,
+  })
+    .then((data) => {
+      weatherCache.set(key, {
+        expiresAt: Date.now() + WEATHER_CACHE_TTL_MS,
+        data,
+      })
+      return data
+    })
+    .finally(() => {
+      weatherInflight.delete(key)
+    })
+
+  weatherInflight.set(key, request)
+  return request
 }
 
 function rainLevel(psr: string): 0 | 1 | 2 {
