@@ -181,8 +181,8 @@ export function WeatherPanel({ onClose }: WeatherPanelProps) {
     }
   }
 
-  const today = bundle?.days[0]
-  const rest = bundle?.days.slice(1) ?? []
+  const today = bundle?.today
+  const upcoming = bundle?.upcomingDays ?? []
   const area = getDiveArea(diveAreaId)
   const areaLabel = locale === 'zh-Hant' ? area.labelZh : area.labelEn
 
@@ -322,11 +322,15 @@ export function WeatherPanel({ onClose }: WeatherPanelProps) {
             <section className="wx-next">
               <h3>{t('weatherNextDays')}</h3>
               <p className="wx-scope-note">{t('weatherHkWideNote')}</p>
-              <div className="wx-day-list">
-                {rest.map((day) => (
-                  <DayCard key={day.date} day={day} isToday={false} />
-                ))}
-              </div>
+              {upcoming.length === 0 ? (
+                <p className="wx-status">{t('weatherNoUpcoming')}</p>
+              ) : (
+                <div className="wx-day-list">
+                  {upcoming.map((day) => (
+                    <DayCard key={day.date} day={day} isToday={false} />
+                  ))}
+                </div>
+              )}
             </section>
 
             {bundle.generalSituation && (
