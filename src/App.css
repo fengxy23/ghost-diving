@@ -710,6 +710,20 @@
   padding-bottom: calc(1.1rem + env(safe-area-inset-bottom, 0));
 }
 
+.wx-scope-note {
+  margin: 0 0 0.45rem;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: rgba(16, 42, 60, 0.62);
+}
+
+.wx-area-now {
+  border: 1px solid rgba(11, 61, 92, 0.12);
+  border-radius: 12px;
+  padding: 0.75rem 0.8rem 0.85rem;
+  background: rgba(255, 255, 255, 0.72);
+}
+
 .wx-station {
   display: flex;
   flex-direction: column;
