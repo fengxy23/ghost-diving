@@ -188,7 +188,7 @@ export function WeatherPanel({ onClose }: WeatherPanelProps) {
   const areaLabel = locale === 'zh-Hant' ? area.labelZh : area.labelEn
 
   return (
-    <BottomSheet className="weather-sheet" initialSnap="mid">
+    <BottomSheet className="weather-sheet" initialRatio={1}>
       <div role="dialog" aria-modal="true" className="sheet-dialog-body">
       <header className="activity-sheet-header">
         <div>

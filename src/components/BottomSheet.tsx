@@ -3,17 +3,12 @@ import {
   useEffect,
   useRef,
   useState,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
 
-export type SheetSnap = 'peek' | 'mid' | 'full'
-
-const SNAP_RATIO: Record<SheetSnap, number> = {
-  peek: 0.34,
-  mid: 0.52,
-  full: 0.86,
-}
+/** Keep handle + title row + close button visible when collapsed. */
+const MIN_SHEET_PX = 148
+const DRAG_THRESHOLD_PX = 5
 
 function readAvailableHeight(): number {
   const host = document.querySelector('.app-map')
@@ -23,50 +18,63 @@ function readAvailableHeight(): number {
     const parsed = Number.parseFloat(raw)
     if (Number.isFinite(parsed) && parsed > 0) toolbar = parsed
   }
-  return Math.max(260, window.innerHeight - toolbar - 8)
+  return Math.max(MIN_SHEET_PX + 40, window.innerHeight - toolbar - 8)
 }
 
-function nearestSnap(ratio: number): SheetSnap {
-  let best: SheetSnap = 'mid'
-  let bestDist = Infinity
-  for (const key of Object.keys(SNAP_RATIO) as SheetSnap[]) {
-    const dist = Math.abs(SNAP_RATIO[key] - ratio)
-    if (dist < bestDist) {
-      best = key
-      bestDist = dist
-    }
-  }
-  return best
+function clampHeight(px: number, avail: number): number {
+  return Math.min(avail, Math.max(MIN_SHEET_PX, px))
 }
 
 type BottomSheetProps = {
   className: string
-  /** Starting snap on mobile. */
-  initialSnap?: SheetSnap
+  /**
+   * Starting height as a fraction of the space under the floating toolbar.
+   * Defaults to nearly full (1) so content is readable; drag freely afterward.
+   */
+  initialRatio?: number
   children: ReactNode
 }
 
 /**
- * Mobile bottom sheet with a draggable top handle (peek / mid / full).
+ * Mobile bottom sheet with a free-range height drag (handle + header).
  * On wider screens it keeps the floating side-panel layout.
  */
 export function BottomSheet({
   className,
-  initialSnap = 'mid',
+  initialRatio = 1,
   children,
 }: BottomSheetProps) {
-  const [snap, setSnap] = useState<SheetSnap>(initialSnap)
+  const rootRef = useRef<HTMLDivElement>(null)
   const [avail, setAvail] = useState(readAvailableHeight)
   const [desktop, setDesktop] = useState(() =>
     window.matchMedia('(min-width: 720px)').matches,
   )
-  const [dragPx, setDragPx] = useState<number | null>(null)
+  const [heightPx, setHeightPx] = useState(() =>
+    clampHeight(readAvailableHeight() * initialRatio, readAvailableHeight()),
+  )
+  const [dragging, setDragging] = useState(false)
+
   const draggingRef = useRef(false)
+  const startedRef = useRef(false)
   const startYRef = useRef(0)
   const startHRef = useRef(0)
+  const heightRef = useRef(heightPx)
+  const availRef = useRef(avail)
+  const pointerIdRef = useRef<number | null>(null)
+
+  heightRef.current = heightPx
+  availRef.current = avail
 
   useEffect(() => {
-    const syncSize = () => setAvail(readAvailableHeight())
+    const syncSize = () => {
+      const next = readAvailableHeight()
+      setAvail(next)
+      setHeightPx((h) => {
+        // Stay pinned to the top if the user had the sheet nearly full.
+        if (h >= availRef.current - 12) return next
+        return clampHeight(h, next)
+      })
+    }
     const mq = window.matchMedia('(min-width: 720px)')
     const syncDesktop = () => setDesktop(mq.matches)
     syncSize()
@@ -79,53 +87,140 @@ export function BottomSheet({
     }
   }, [])
 
-  const settledHeight = Math.round(avail * SNAP_RATIO[snap])
-  const height = dragPx ?? settledHeight
+  // Reduce browser pull-to-refresh stealing the sheet drag gesture.
+  useEffect(() => {
+    if (desktop) return
+    const html = document.documentElement
+    const body = document.body
+    const prevHtml = html.style.overscrollBehaviorY
+    const prevBody = body.style.overscrollBehaviorY
+    html.style.overscrollBehaviorY = 'none'
+    body.style.overscrollBehaviorY = 'none'
+    return () => {
+      html.style.overscrollBehaviorY = prevHtml
+      body.style.overscrollBehaviorY = prevBody
+    }
+  }, [desktop])
 
   const endDrag = useCallback(() => {
     if (!draggingRef.current) return
     draggingRef.current = false
-    setDragPx((current) => {
-      if (current == null) return null
-      const next = nearestSnap(current / readAvailableHeight())
-      setSnap(next)
-      return null
-    })
+    startedRef.current = false
+    pointerIdRef.current = null
+    setDragging(false)
+    setHeightPx((h) => clampHeight(h, availRef.current))
   }, [])
 
-  function onPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
-    if (desktop) return
-    if (e.pointerType === 'mouse' && e.button !== 0) return
-    draggingRef.current = true
-    startYRef.current = e.clientY
-    startHRef.current = height
-    setDragPx(height)
-    e.currentTarget.setPointerCapture(e.pointerId)
-  }
-
-  function onPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
+  const onPointerMove = useCallback((evt: Event) => {
     if (!draggingRef.current) return
-    const dy = startYRef.current - e.clientY
-    const max = avail * 0.92
-    const min = avail * 0.28
-    const next = Math.min(max, Math.max(min, startHRef.current + dy))
-    setDragPx(next)
-  }
+    if (!(evt instanceof PointerEvent)) return
+    if (
+      pointerIdRef.current != null &&
+      evt.pointerId !== pointerIdRef.current
+    ) {
+      return
+    }
+    const dy = startYRef.current - evt.clientY
+    if (!startedRef.current) {
+      if (Math.abs(dy) < DRAG_THRESHOLD_PX) return
+      startedRef.current = true
+      setDragging(true)
+    }
+    evt.preventDefault()
+    setHeightPx(clampHeight(startHRef.current + dy, availRef.current))
+  }, [])
+
+  const onPointerUp = useCallback(
+    (evt: Event) => {
+      if (!(evt instanceof PointerEvent)) {
+        endDrag()
+        return
+      }
+      if (
+        pointerIdRef.current != null &&
+        evt.pointerId !== pointerIdRef.current
+      ) {
+        return
+      }
+      endDrag()
+    },
+    [endDrag],
+  )
+
+  const beginDrag = useCallback(
+    (evt: Event) => {
+      if (desktop) return
+      if (!(evt instanceof PointerEvent)) return
+      if (evt.pointerType === 'mouse' && evt.button !== 0) return
+      const target = evt.target
+      if (
+        target instanceof Element &&
+        target.closest('button, a, input, select, textarea, label')
+      ) {
+        return
+      }
+      draggingRef.current = true
+      startedRef.current = false
+      pointerIdRef.current = evt.pointerId
+      startYRef.current = evt.clientY
+      startHRef.current = heightRef.current
+      try {
+        ;(evt.currentTarget as HTMLElement).setPointerCapture(evt.pointerId)
+      } catch {
+        /* ignore */
+      }
+    },
+    [desktop],
+  )
+
+  // Handle + header share the same free-height drag; content still scrolls.
+  useEffect(() => {
+    if (desktop) return
+    const root = rootRef.current
+    if (!root) return
+
+    const regions = [
+      root.querySelector('.sheet-drag-region'),
+      root.querySelector('.activity-sheet-header'),
+    ].filter((el): el is Element => el instanceof Element)
+
+    const moveOpts: AddEventListenerOptions = { passive: false }
+    for (const el of regions) {
+      el.addEventListener('pointerdown', beginDrag)
+      el.addEventListener('pointermove', onPointerMove, moveOpts)
+      el.addEventListener('pointerup', onPointerUp)
+      el.addEventListener('pointercancel', onPointerUp)
+      if (el instanceof HTMLElement) {
+        el.classList.add('is-sheet-drag-surface')
+      }
+    }
+
+    return () => {
+      for (const el of regions) {
+        el.removeEventListener('pointerdown', beginDrag)
+        el.removeEventListener('pointermove', onPointerMove)
+        el.removeEventListener('pointerup', onPointerUp)
+        el.removeEventListener('pointercancel', onPointerUp)
+        if (el instanceof HTMLElement) {
+          el.classList.remove('is-sheet-drag-surface')
+        }
+      }
+    }
+  }, [desktop, beginDrag, onPointerMove, onPointerUp])
 
   return (
     <div
-      className={`${className} is-resizable${dragPx != null ? ' is-dragging' : ''}`}
-      style={desktop ? undefined : { height, maxHeight: 'none' }}
-      data-sheet-snap={snap}
+      ref={rootRef}
+      className={`${className} is-resizable${dragging ? ' is-dragging' : ''}`}
+      style={desktop ? undefined : { height: heightPx, maxHeight: 'none' }}
     >
       <div
         className="sheet-drag-region"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
         role="separator"
         aria-orientation="horizontal"
+        aria-valuemin={MIN_SHEET_PX}
+        aria-valuemax={avail}
+        aria-valuenow={Math.round(heightPx)}
         aria-label="Resize panel"
       >
         <div className="activity-sheet-handle" aria-hidden />

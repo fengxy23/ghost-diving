@@ -335,10 +335,7 @@ export function ActivityForm({
   const canAddMore = !readOnly && photos.length < MAX_PHOTOS_PER_ACTIVITY
 
   return (
-    <BottomSheet
-      className="activity-sheet"
-      initialSnap={readOnly ? 'mid' : 'peek'}
-    >
+    <BottomSheet className="activity-sheet" initialRatio={1}>
       <div role="dialog" aria-modal="true" className="sheet-dialog-body">
       <header className="activity-sheet-header">
         <div>
