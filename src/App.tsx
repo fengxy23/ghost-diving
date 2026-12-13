@@ -13,6 +13,7 @@ import {
   lockSite,
 } from './auth/siteAuth'
 import { useLocale } from './i18n/LocaleContext'
+import { downloadActivitiesCsv } from './export/activityCsv'
 import { activityStore } from './storage'
 import type { DiveActivity, DiveActivityInput } from './types/activity'
 import './App.css'
@@ -176,6 +177,11 @@ function App() {
     await refresh()
   }
 
+  function handleExportLogs() {
+    if (!canEdit) return
+    downloadActivitiesCsv(activities)
+  }
+
   async function handleAuthenticated() {
     await syncAuthUser()
     setUnlocked(true)
@@ -210,6 +216,7 @@ function App() {
           canEdit={canEdit}
           activityOpen={Boolean(draft)}
           onDismissActivity={() => setDraft(null)}
+          onExportLogs={canEdit ? handleExportLogs : undefined}
           onSignOut={supabaseMode ? handleSignOut : undefined}
         />
         {draft && (

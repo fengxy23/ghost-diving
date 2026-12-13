@@ -45,6 +45,8 @@ type HongKongMapProps = {
   activityOpen?: boolean
   /** Close dive-log sheet before opening weather (or other overlays). */
   onDismissActivity?: () => void
+  /** Admin-only: download all logs as Excel-friendly CSV. */
+  onExportLogs?: () => void
   onSignOut?: () => void
 }
 
@@ -57,6 +59,7 @@ export function HongKongMap({
   canEdit,
   activityOpen = false,
   onDismissActivity,
+  onExportLogs,
   onSignOut,
 }: HongKongMapProps) {
   const { t, toggleLocale } = useLocale()
@@ -157,19 +160,31 @@ export function HongKongMap({
             </button>
           </div>
 
-          {onSignOut && (
-            <button
-              type="button"
-              className="map-fab map-fab-account"
-              onClick={onSignOut}
-              title={canEdit ? t('roleAdminHint') : t('roleVisitorHint')}
-            >
-              <span className="map-role-chip">
-                {canEdit ? t('admin') : t('viewer')}
-              </span>
-              <span className="map-signout-label">{t('signOut')}</span>
-            </button>
-          )}
+          <div className="map-toolbar-right">
+            {canEdit && onExportLogs && (
+              <button
+                type="button"
+                className="map-fab map-fab-export"
+                onClick={onExportLogs}
+                title={t('exportLogsHint')}
+              >
+                {t('exportLogs')}
+              </button>
+            )}
+            {onSignOut && (
+              <button
+                type="button"
+                className="map-fab map-fab-account"
+                onClick={onSignOut}
+                title={canEdit ? t('roleAdminHint') : t('roleVisitorHint')}
+              >
+                <span className="map-role-chip">
+                  {canEdit ? t('admin') : t('viewer')}
+                </span>
+                <span className="map-signout-label">{t('signOut')}</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {searchOpen && (
