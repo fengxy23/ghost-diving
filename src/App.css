@@ -360,6 +360,7 @@
 .activity-sheet.is-resizable,
 .weather-sheet.is-resizable {
   transition: height 0.22s ease;
+  overscroll-behavior: contain;
 }
 
 .activity-sheet.is-dragging,
@@ -386,19 +387,21 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 0.45rem 1rem 0.15rem;
+  min-height: 2.4rem;
+  padding: 0.7rem 1rem 0.25rem;
   touch-action: none;
   cursor: ns-resize;
   -webkit-user-select: none;
   user-select: none;
+  overscroll-behavior: none;
 }
 
 .activity-sheet-handle {
-  width: 44px;
-  height: 5px;
+  width: 56px;
+  height: 6px;
   margin: 0;
   border-radius: 999px;
-  background: rgba(11, 61, 92, 0.28);
+  background: rgba(11, 61, 92, 0.34);
   flex-shrink: 0;
 }
 
@@ -407,8 +410,20 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.65rem 1rem 0.35rem;
+  padding: 0.45rem 1rem 0.35rem;
   flex-shrink: 0;
+}
+
+.activity-sheet-header.is-sheet-drag-surface {
+  touch-action: none;
+  cursor: ns-resize;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.activity-sheet-header.is-sheet-drag-surface .activity-close {
+  touch-action: manipulation;
+  cursor: pointer;
 }
 
 .activity-sheet-header h2 {
@@ -447,6 +462,7 @@
   flex-direction: column;
   gap: 0.7rem;
   padding: 0.35rem 1rem 1.1rem;
+  overscroll-behavior-y: contain;
   overflow-x: hidden;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
@@ -732,6 +748,7 @@
   gap: 0.85rem;
   padding: 0.25rem 1rem 1.1rem;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
   padding-bottom: calc(1.1rem + env(safe-area-inset-bottom, 0));
 }
