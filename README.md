@@ -20,7 +20,7 @@ There is **no email sign-up / sign-in** in the UI. Access is Visitor vs Admin + 
 
 **Ghost net reports** (toolbar **Report**): red map pins for nets spotted on fun dives. Fields: location, date found, estimated size (Small / Medium / Large / Huge), optional notes, **0–1 photo**. Dive logs stay **blue** pins and remain admin-write only.
 
-**Locate** (toolbar, before Report): asks for GPS, shows a **teal pulsing ring** (“you are here”, not a pin), then optional **Report net here** / **New dive log here** (admin). Existing map-tap / Report / drag / coordinate flows stay available; you can always nudge the pin after opening a form.
+**Locate** (toolbar, before Report): asks for GPS, recentres the map, and shows a **teal pulsing ring** (“you are here”, not a pin). Tap Locate again to hide it. **Admin:** tap the GPS dot to start a dive log there. **Report:** if GPS is on, choose **Use my location** or **Use map centre**; otherwise Report uses the map centre. Existing map-tap / drag / coordinate flows stay available.
 
 Photos are resized in the browser (max edge ~1280px, JPEG) before upload. Videos are rejected. Dive-log files live in Storage bucket `activity-photos`; net report photos in `ghost-net-photos`.
 
