@@ -4,6 +4,10 @@ import {
   ActivityForm,
   type ActivityDraft,
 } from './components/ActivityForm'
+import {
+  GhostNetForm,
+  type GhostNetDraft,
+} from './components/GhostNetForm'
 import { AuthGate } from './components/AuthGate'
 import {
   getAuthUser,
@@ -14,8 +18,12 @@ import {
 } from './auth/siteAuth'
 import { useLocale } from './i18n/LocaleContext'
 import { downloadActivitiesCsv } from './export/activityCsv'
-import { activityStore } from './storage'
+import { activityStore, ghostNetStore } from './storage'
 import type { DiveActivity, DiveActivityInput } from './types/activity'
+import type {
+  GhostNetReport,
+  GhostNetReportInput,
+} from './types/ghostNet'
 import './App.css'
 
 /** Auto sign-out after this much idle time (Supabase mode only). */
@@ -28,8 +36,10 @@ function App() {
   const [unlocked, setUnlocked] = useState(!supabaseMode)
   const [canEdit, setCanEdit] = useState(!supabaseMode)
   const [activities, setActivities] = useState<DiveActivity[]>([])
+  const [ghostNets, setGhostNets] = useState<GhostNetReport[]>([])
   const [query, setQuery] = useState('')
   const [draft, setDraft] = useState<ActivityDraft | null>(null)
+  const [netDraft, setNetDraft] = useState<GhostNetDraft | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const idleTimerRef = useRef<number | null>(null)
 
@@ -49,7 +59,9 @@ function App() {
     setUnlocked(false)
     setCanEdit(false)
     setActivities([])
+    setGhostNets([])
     setDraft(null)
+    setNetDraft(null)
     setQuery('')
   }, [supabaseMode])
 
@@ -118,8 +130,12 @@ function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const list = await activityStore.list()
+      const [list, nets] = await Promise.all([
+        activityStore.list(),
+        ghostNetStore.list(),
+      ])
       setActivities(list)
+      setGhostNets(nets)
       setLoadError(null)
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : t('loadFailed'))
@@ -153,20 +169,45 @@ function App() {
   }, [activities, query])
 
   function handleMapClick(lat: number, lng: number) {
+    // Ghost-net sheet open: relocate that report (admin or visitor).
+    if (netDraft) {
+      setNetDraft((current) =>
+        current ? { ...current, lat, lng } : current,
+      )
+      return
+    }
+    // Dive-log sheet / new log: admin only.
     if (!canEdit) return
-    // While a log sheet is open, tapping the map relocates that draft
-    // instead of starting a brand-new empty form.
     setDraft((current) =>
       current ? { ...current, lat, lng } : { lat, lng },
     )
   }
 
   function handleMarkerClick(activity: DiveActivity) {
+    setNetDraft(null)
     setDraft({ lat: activity.lat, lng: activity.lng, activity })
+  }
+
+  function handleGhostNetClick(report: GhostNetReport) {
+    setDraft(null)
+    setNetDraft({ lat: report.lat, lng: report.lng, report })
+  }
+
+  function handleReportNet(lat: number, lng: number) {
+    setDraft(null)
+    setNetDraft((current) =>
+      current ? { ...current, lat, lng } : { lat, lng },
+    )
   }
 
   function handleDraftLocationChange(lat: number, lng: number) {
     setDraft((current) => (current ? { ...current, lat, lng } : current))
+  }
+
+  function handleNetDraftLocationChange(lat: number, lng: number) {
+    setNetDraft((current) =>
+      current ? { ...current, lat, lng } : current,
+    )
   }
 
   async function handleSave(input: DiveActivityInput) {
@@ -182,6 +223,16 @@ function App() {
       throw new Error('Only the admin can delete logs')
     }
     await activityStore.remove(id)
+    await refresh()
+  }
+
+  async function handleSaveNet(input: GhostNetReportInput) {
+    await ghostNetStore.upsert(input)
+    await refresh()
+  }
+
+  async function handleDeleteNet(id: string) {
+    await ghostNetStore.remove(id)
     await refresh()
   }
 
@@ -217,31 +268,49 @@ function App() {
         )}
         <HongKongMap
           activities={visibleActivities}
+          ghostNets={ghostNets}
           onMapClick={handleMapClick}
           onMarkerClick={handleMarkerClick}
+          onGhostNetClick={handleGhostNetClick}
+          onReportNet={handleReportNet}
           query={query}
           onQueryChange={setQuery}
           canEdit={canEdit}
           activityOpen={Boolean(draft)}
-          draftLocation={
+          netReportOpen={Boolean(netDraft)}
+          activityDraftLocation={
             draft
               ? {
                   lat: draft.lat,
                   lng: draft.lng,
-                  activityId: draft.activity?.id ?? null,
+                  id: draft.activity?.id ?? null,
                 }
               : null
           }
-          onDraftLocationChange={
+          netDraftLocation={
+            netDraft
+              ? {
+                  lat: netDraft.lat,
+                  lng: netDraft.lng,
+                  id: netDraft.report?.id ?? null,
+                }
+              : null
+          }
+          onActivityDraftLocationChange={
             canEdit && draft ? handleDraftLocationChange : undefined
           }
-          onDismissActivity={() => setDraft(null)}
+          onNetDraftLocationChange={
+            netDraft ? handleNetDraftLocationChange : undefined
+          }
+          onDismissSheets={() => {
+            setDraft(null)
+            setNetDraft(null)
+          }}
           onExportLogs={canEdit ? handleExportLogs : undefined}
           onSignOut={supabaseMode ? handleSignOut : undefined}
         />
         {draft && (
           <>
-            {/* Visual dim only — keep map interactive so admin can drag/tap to relocate. */}
             <div className="activity-backdrop" aria-hidden />
             <ActivityForm
               draft={draft}
@@ -254,6 +323,20 @@ function App() {
                 canEdit && draft.activity ? handleDelete : undefined
               }
               onClose={() => setDraft(null)}
+            />
+          </>
+        )}
+        {netDraft && (
+          <>
+            <div className="activity-backdrop" aria-hidden />
+            <GhostNetForm
+              draft={netDraft}
+              onLocationChange={handleNetDraftLocationChange}
+              onSave={handleSaveNet}
+              onDelete={
+                netDraft.report ? handleDeleteNet : undefined
+              }
+              onClose={() => setNetDraft(null)}
             />
           </>
         )}
