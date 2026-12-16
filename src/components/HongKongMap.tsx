@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   MapContainer,
   Marker,
@@ -7,9 +7,14 @@ import {
 } from 'react-leaflet'
 import type { LatLngExpression, LatLngBoundsExpression } from 'leaflet'
 import type { DiveActivity } from '../types/activity'
+import type { GhostNetReport } from '../types/ghostNet'
+import { MapCenterTracker } from './MapCenterTracker'
 import { MapClickHandler } from './MapClickHandler'
 import { WeatherPanel } from './WeatherPanel'
-import { setupLeafletDefaultIcon } from '../leafletIcon'
+import {
+  ghostNetMarkerIcon,
+  setupLeafletDefaultIcon,
+} from '../leafletIcon'
 import { useLocale } from '../i18n/LocaleContext'
 import 'leaflet/dist/leaflet.css'
 
@@ -37,39 +42,48 @@ const ESEAGO_MAX_NATIVE_ZOOM = 16
 type DraftLocation = {
   lat: number
   lng: number
-  /** When editing an existing log, hide its static marker. */
-  activityId: string | null
+  /** When editing an existing pin, hide its static marker. */
+  id: string | null
 }
 
 type HongKongMapProps = {
   activities: DiveActivity[]
+  ghostNets: GhostNetReport[]
   onMapClick: (lat: number, lng: number) => void
   onMarkerClick: (activity: DiveActivity) => void
+  onGhostNetClick: (report: GhostNetReport) => void
+  onReportNet: (lat: number, lng: number) => void
   query: string
   onQueryChange: (query: string) => void
   canEdit: boolean
-  /** True while a dive-log sheet is open in the parent. */
   activityOpen?: boolean
-  draftLocation?: DraftLocation | null
-  onDraftLocationChange?: (lat: number, lng: number) => void
-  /** Close dive-log sheet before opening weather (or other overlays). */
-  onDismissActivity?: () => void
-  /** Admin-only: download all logs as Excel-friendly CSV. */
+  netReportOpen?: boolean
+  activityDraftLocation?: DraftLocation | null
+  netDraftLocation?: DraftLocation | null
+  onActivityDraftLocationChange?: (lat: number, lng: number) => void
+  onNetDraftLocationChange?: (lat: number, lng: number) => void
+  onDismissSheets?: () => void
   onExportLogs?: () => void
   onSignOut?: () => void
 }
 
 export function HongKongMap({
   activities,
+  ghostNets,
   onMapClick,
   onMarkerClick,
+  onGhostNetClick,
+  onReportNet,
   query,
   onQueryChange,
   canEdit,
   activityOpen = false,
-  draftLocation = null,
-  onDraftLocationChange,
-  onDismissActivity,
+  netReportOpen = false,
+  activityDraftLocation = null,
+  netDraftLocation = null,
+  onActivityDraftLocationChange,
+  onNetDraftLocationChange,
+  onDismissSheets,
   onExportLogs,
   onSignOut,
 }: HongKongMapProps) {
@@ -80,12 +94,16 @@ export function HongKongMap({
   const searchInputRef = useRef<HTMLInputElement>(null)
   const toolbarRef = useRef<HTMLDivElement>(null)
   const shellRef = useRef<HTMLDivElement>(null)
+  const mapCenterRef = useRef({ lat: 22.3193, lng: 114.1694 })
+
+  const handleCenterChange = useCallback((lat: number, lng: number) => {
+    mapCenterRef.current = { lat, lng }
+  }, [])
 
   useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus()
   }, [searchOpen])
 
-  // Keep overlays below the (possibly wrapped) floating toolbar.
   useEffect(() => {
     const toolbar = toolbarRef.current
     const shell = shellRef.current
@@ -95,7 +113,6 @@ export function HongKongMap({
       const height = Math.ceil(toolbar.getBoundingClientRect().height)
       const value = `${height}px`
       shell.style.setProperty('--map-toolbar-height', value)
-      // Activity sheet lives in .app-map (sibling of this shell).
       const host = shell.closest('.app-map')
       if (host instanceof HTMLElement) {
         host.style.setProperty('--map-toolbar-height', value)
@@ -108,15 +125,21 @@ export function HongKongMap({
     return () => observer.disconnect()
   }, [searchOpen])
 
-  // Opening a dive log takes the sheet; dismiss weather underneath.
   useEffect(() => {
-    if (activityOpen) setWeatherOpen(false)
-  }, [activityOpen])
+    if (activityOpen || netReportOpen) setWeatherOpen(false)
+  }, [activityOpen, netReportOpen])
 
   function openWeather() {
-    onDismissActivity?.()
+    onDismissSheets?.()
     setSearchOpen(false)
     setWeatherOpen(true)
+  }
+
+  function handleReportClick() {
+    setWeatherOpen(false)
+    setSearchOpen(false)
+    const { lat, lng } = mapCenterRef.current
+    onReportNet(lat, lng)
   }
 
   return (
@@ -159,6 +182,16 @@ export function HongKongMap({
               }}
             >
               {t('weatherBtn')}
+            </button>
+
+            <button
+              type="button"
+              className={`map-fab map-fab-report${netReportOpen ? ' is-on' : ''}`}
+              aria-pressed={netReportOpen}
+              aria-label={t('reportNetAria')}
+              onClick={handleReportClick}
+            >
+              {t('reportNet')}
             </button>
 
             <button
@@ -241,16 +274,15 @@ export function HongKongMap({
           />
         )}
 
+        <MapCenterTracker onCenterChange={handleCenterChange} />
         <MapClickHandler onMapClick={onMapClick} />
 
         {activities
           .filter((activity) => {
-            // While admin is relocating this log, hide its static pin
-            // (a draggable draft pin is shown instead).
             if (
               canEdit &&
-              draftLocation?.activityId &&
-              activity.id === draftLocation.activityId
+              activityDraftLocation?.id &&
+              activity.id === activityDraftLocation.id
             ) {
               return false
             }
@@ -258,7 +290,7 @@ export function HongKongMap({
           })
           .map((activity) => (
             <Marker
-              key={activity.id}
+              key={`act-${activity.id}`}
               position={[activity.lat, activity.lng]}
               eventHandlers={{
                 click: () => onMarkerClick(activity),
@@ -266,14 +298,51 @@ export function HongKongMap({
             />
           ))}
 
-        {draftLocation && canEdit && onDraftLocationChange && (
+        {ghostNets
+          .filter((report) => {
+            if (netDraftLocation?.id && report.id === netDraftLocation.id) {
+              return false
+            }
+            return true
+          })
+          .map((report) => (
+            <Marker
+              key={`net-${report.id}`}
+              position={[report.lat, report.lng]}
+              icon={ghostNetMarkerIcon}
+              eventHandlers={{
+                click: () => onGhostNetClick(report),
+              }}
+            />
+          ))}
+
+        {activityDraftLocation &&
+          canEdit &&
+          onActivityDraftLocationChange && (
+            <Marker
+              position={[
+                activityDraftLocation.lat,
+                activityDraftLocation.lng,
+              ]}
+              draggable
+              eventHandlers={{
+                dragend: (event) => {
+                  const { lat, lng } = event.target.getLatLng()
+                  onActivityDraftLocationChange(lat, lng)
+                },
+              }}
+            />
+          )}
+
+        {netDraftLocation && onNetDraftLocationChange && (
           <Marker
-            position={[draftLocation.lat, draftLocation.lng]}
+            position={[netDraftLocation.lat, netDraftLocation.lng]}
+            icon={ghostNetMarkerIcon}
             draggable
             eventHandlers={{
               dragend: (event) => {
                 const { lat, lng } = event.target.getLatLng()
-                onDraftLocationChange(lat, lng)
+                onNetDraftLocationChange(lat, lng)
               },
             }}
           />

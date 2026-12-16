@@ -13,10 +13,14 @@ Mobile-friendly map app for logging ghost diving activities around Hong Kong wat
 
 | Role | Who | Can do |
 |------|-----|--------|
-| **Admin** | Signs in with the **admin password** (account `VITE_SITE_EMAIL` / `VITE_ADMIN_EMAIL`) | Add, edit, delete logs; attach **0–3 compressed photos** per log; **Export** all logs as CSV (Excel) |
-| **Visitor** | Signs in with the shared **visitor password** (account `VITE_VISITOR_EMAIL`) | Search and view logs + photos (read-only) |
+| **Admin** | Signs in with the **admin password** (account `VITE_SITE_EMAIL` / `VITE_ADMIN_EMAIL`) | Add, edit, delete **dive logs**; attach **0–3 compressed photos** per log; **Export** logs as CSV; also full ghost-net reports |
+| **Visitor** | Signs in with the shared **visitor password** (account `VITE_VISITOR_EMAIL`) | Search and view dive logs + photos (read-only); **add / edit / delete ghost-net spot reports** |
 
-There is **no email sign-up / sign-in** in the UI. Access is Visitor vs Admin + password only. Photos are resized in the browser (max edge ~1280px, JPEG) before upload. Videos are rejected. Files live in Supabase Storage (`activity-photos`), not in the Postgres row.
+There is **no email sign-up / sign-in** in the UI. Access is Visitor vs Admin + password only.
+
+**Ghost net reports** (toolbar **Report**, before language): red map pins for nets spotted on fun dives. Fields: location, date found, estimated size (Small / Medium / Large / Huge), optional notes, **0–1 photo**. Dive logs stay blue pins and remain admin-write only.
+
+Photos are resized in the browser (max edge ~1280px, JPEG) before upload. Videos are rejected. Dive-log files live in Storage bucket `activity-photos`; net report photos in `ghost-net-photos`.
 
 ## Develop (local storage only)
 
@@ -34,8 +38,9 @@ Without Supabase env vars, the app runs unlocked and saves logs in the browser.
 1. Create a project at [https://supabase.com/dashboard](https://supabase.com/dashboard)
 2. **SQL Editor** → paste [`supabase/schema.sql`](supabase/schema.sql) → **Run**  
    (If the table already exists, run [`supabase/rls-admin-viewers.sql`](supabase/rls-admin-viewers.sql) and [`supabase/activity-photos.sql`](supabase/activity-photos.sql) instead of the full schema.)
-3. In that SQL, confirm the admin email inside `is_activities_admin()` matches your admin account (default: `hkghostdiving@gmail.com`).
-4. Confirm Storage shows a private bucket named `activity-photos` after the SQL runs.
+3. Also run [`supabase/ghost-net-reports.sql`](supabase/ghost-net-reports.sql) once (table + RLS + `ghost-net-photos` bucket). Any authenticated user can write these reports; dive logs stay admin-only.
+4. In the activities SQL, confirm the admin email inside `is_activities_admin()` matches your admin account (default: `hkghostdiving@gmail.com`).
+5. Confirm Storage shows private buckets `activity-photos` and `ghost-net-photos`.
 
 ### 2. Auth users + settings (important)
 
