@@ -2,9 +2,12 @@ import {
   adminEmail,
   getSupabase,
   isSupabaseConfigured,
+  visitorEmail,
 } from '../lib/supabase'
 
-export { isSupabaseConfigured, adminEmail }
+export type AccessRole = 'visitor' | 'admin'
+
+export { isSupabaseConfigured, adminEmail, visitorEmail }
 
 export async function getSession() {
   if (!isSupabaseConfigured()) return null
@@ -25,66 +28,50 @@ export async function getAuthUser() {
   return data.user
 }
 
-export async function signInWithEmail(
-  email: string,
+function emailForRole(role: AccessRole): string {
+  const email = role === 'admin' ? adminEmail : visitorEmail
+  if (!email) {
+    throw new Error(
+      role === 'admin'
+        ? 'Admin email is not configured (VITE_SITE_EMAIL / VITE_ADMIN_EMAIL).'
+        : 'Visitor email is not configured (VITE_VISITOR_EMAIL).',
+    )
+  }
+  return email
+}
+
+function friendlySignInError(error: { message: string; code?: string }): Error {
+  const msg = error.message.toLowerCase()
+  if (
+    error.code === 'invalid_credentials' ||
+    msg.includes('invalid login') ||
+    msg.includes('invalid credentials')
+  ) {
+    return new Error('Wrong password. Try again, or switch Visitor / Admin.')
+  }
+  return new Error(error.message)
+}
+
+/**
+ * Sign in with the shared visitor password or the admin password.
+ * Email is fixed per role — the UI never collects personal emails.
+ */
+export async function signInWithAccessPassword(
+  role: AccessRole,
   password: string,
 ): Promise<void> {
   if (!isSupabaseConfigured()) {
     throw new Error('Supabase is not configured')
   }
+  const trimmed = password.trim()
+  if (!trimmed) {
+    throw new Error('Enter the access password.')
+  }
   const { error } = await getSupabase().auth.signInWithPassword({
-    email: email.trim(),
-    password,
+    email: emailForRole(role),
+    password: trimmed,
   })
-  if (error) throw new Error(error.message)
-}
-
-function friendlyAuthError(error: { message: string; code?: string }): Error {
-  const code = error.code ?? ''
-  const msg = error.message.toLowerCase()
-  if (
-    code === 'over_email_send_rate_limit' ||
-    msg.includes('email rate limit')
-  ) {
-    return new Error(
-      'Sign-up is temporarily blocked: Supabase hit its email send limit. In Supabase → Authentication → Providers → Email, turn off “Confirm email”, wait a few minutes, then try again.',
-    )
-  }
-  if (code === 'signup_disabled' || msg.includes('signups not allowed')) {
-    return new Error(
-      'Sign-ups are disabled in Supabase. Enable Email sign-ups under Authentication → Providers → Email.',
-    )
-  }
-  return new Error(error.message)
-}
-
-export async function signUpWithEmail(
-  email: string,
-  password: string,
-): Promise<{ needsEmailConfirmation: boolean }> {
-  if (!isSupabaseConfigured()) {
-    throw new Error('Supabase is not configured')
-  }
-  const { data, error } = await getSupabase().auth.signUp({
-    email: email.trim(),
-    password,
-  })
-  if (error) throw friendlyAuthError(error)
-
-  // Supabase may return a placeholder user (empty identities) for an
-  // already-registered email when confirmations are on — no real account created.
-  const identities = data.user?.identities
-  if (
-    !data.session &&
-    Array.isArray(identities) &&
-    identities.length === 0
-  ) {
-    throw new Error(
-      'This email may already have an account. Try Sign in, or use a different email.',
-    )
-  }
-
-  return { needsEmailConfirmation: !data.session }
+  if (error) throw friendlySignInError(error)
 }
 
 export async function lockSite(): Promise<void> {
