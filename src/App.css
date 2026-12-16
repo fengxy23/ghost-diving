@@ -255,34 +255,21 @@
   gap: 0.35rem;
   flex-shrink: 0;
   pointer-events: auto;
+  z-index: 1;
 }
 
 .map-fab-export {
-  width: 4.8rem;
+  width: 7.6rem;
   padding: 0.4rem 0.5rem;
 }
 
 .map-fab-account {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.12rem;
-  padding: 0.35rem 0.7rem 0.4rem;
   flex-shrink: 0;
-  width: 4.8rem;
-  align-self: flex-start;
+  width: 7.6rem;
+  padding: 0.45rem 0.5rem;
+  white-space: normal;
+  line-height: 1.15;
   pointer-events: auto;
-}
-
-.map-role-chip {
-  font-size: 0.65rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  opacity: 0.75;
-}
-
-.map-signout-label {
-  font-size: 0.78rem;
 }
 
 @media (max-width: 420px) {
@@ -313,8 +300,14 @@
 
   .map-toolbar-left {
     gap: 0.28rem;
-    /* Leave a clear column for the account button on row 1 */
-    max-width: calc(100% - 5.2rem);
+    /* Leave a clear column for Sign out (+ Export) on the right */
+    max-width: calc(100% - 8.2rem);
+  }
+
+  .map-fab-account,
+  .map-fab-export {
+    width: 7.2rem;
+    font-size: 0.66rem;
   }
 
   /* Second wrap row: slightly indented so it reads as a toolbar continuation */
