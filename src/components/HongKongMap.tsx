@@ -172,6 +172,19 @@ export function HongKongMap({
           </div>
 
           <div className="map-toolbar-right">
+            {onSignOut && (
+              <button
+                type="button"
+                className="map-fab map-fab-account"
+                onClick={onSignOut}
+                title={canEdit ? t('roleAdminHint') : t('roleVisitorHint')}
+                aria-label={
+                  canEdit ? t('signOutAdmin') : t('signOutVisitor')
+                }
+              >
+                {canEdit ? t('signOutAdmin') : t('signOutVisitor')}
+              </button>
+            )}
             {canEdit && onExportLogs && (
               <button
                 type="button"
@@ -180,19 +193,6 @@ export function HongKongMap({
                 title={t('exportLogsHint')}
               >
                 {t('exportLogs')}
-              </button>
-            )}
-            {onSignOut && (
-              <button
-                type="button"
-                className="map-fab map-fab-account"
-                onClick={onSignOut}
-                title={canEdit ? t('roleAdminHint') : t('roleVisitorHint')}
-              >
-                <span className="map-role-chip">
-                  {canEdit ? t('admin') : t('viewer')}
-                </span>
-                <span className="map-signout-label">{t('signOut')}</span>
               </button>
             )}
           </div>
