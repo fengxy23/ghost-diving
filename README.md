@@ -13,10 +13,10 @@ Mobile-friendly map app for logging ghost diving activities around Hong Kong wat
 
 | Role | Who | Can do |
 |------|-----|--------|
-| **Admin** | Email in `VITE_SITE_EMAIL` / `VITE_ADMIN_EMAIL` (and matching SQL) | Add, edit, delete logs; attach **0–3 compressed photos** per log; **Export** all logs as CSV (Excel) |
-| **Viewer** | Anyone who signs up or signs in with another email | Search and view logs + photos (read-only) |
+| **Admin** | Signs in with the **admin password** (account `VITE_SITE_EMAIL` / `VITE_ADMIN_EMAIL`) | Add, edit, delete logs; attach **0–3 compressed photos** per log; **Export** all logs as CSV (Excel) |
+| **Visitor** | Signs in with the shared **visitor password** (account `VITE_VISITOR_EMAIL`) | Search and view logs + photos (read-only) |
 
-Photos are resized in the browser (max edge ~1280px, JPEG) before upload. Videos are rejected. Files live in Supabase Storage (`activity-photos`), not in the Postgres row.
+There is **no email sign-up / sign-in** in the UI. Access is Visitor vs Admin + password only. Photos are resized in the browser (max edge ~1280px, JPEG) before upload. Videos are rejected. Files live in Supabase Storage (`activity-photos`), not in the Postgres row.
 
 ## Develop (local storage only)
 
@@ -37,12 +37,13 @@ Without Supabase env vars, the app runs unlocked and saves logs in the browser.
 3. In that SQL, confirm the admin email inside `is_activities_admin()` matches your admin account (default: `hkghostdiving@gmail.com`).
 4. Confirm Storage shows a private bucket named `activity-photos` after the SQL runs.
 
-### 2. Auth settings (important)
+### 2. Auth users + settings (important)
 
-1. **Authentication → Users** — keep your admin user (`hkghostdiving@gmail.com`) with the password you already set.
-2. **Authentication → Providers → Email** — **enable sign-ups** so visitors can create viewer accounts.
-3. **Turn off Confirm email** (recommended for this app).  
-   Supabase’s free email sender has a low rate limit; with confirmations on, sign-up fails with “email rate limit exceeded” and **no user is created**. With confirmations off, viewers are signed in immediately and appear under Authentication → Users.
+1. **Authentication → Users** — keep your admin user (`hkghostdiving@gmail.com`) with the **admin password** you already use.
+2. **Add one shared visitor user** (example: `visitor@hkghostdive.github.io`) and set its password to the **visitor password** you will share with the dive group.  
+   Autocomplete / real inbox is not required; this address is only used behind the scenes.
+3. **Authentication → Providers → Email** — **disable public sign-ups** so outsiders cannot self-register. Keep Email provider enabled (password sign-in still needs it).
+4. **Turn off Confirm email** (recommended). New users you create in the dashboard should be usable immediately.
 
 ### 3. Env file
 
@@ -54,6 +55,7 @@ cp .env.example .env.local
 VITE_SUPABASE_URL=https://xxxx.supabase.co
 VITE_SUPABASE_ANON_KEY=eyJ...
 VITE_SITE_EMAIL=hkghostdiving@gmail.com
+VITE_VISITOR_EMAIL=visitor@hkghostdive.github.io
 ```
 
 Restart:
@@ -62,7 +64,7 @@ Restart:
 npm run dev
 ```
 
-You should see **Sign in / Sign up**. Admin can tap the map to log; viewers can search and open markers read-only.
+You should see **Visitor / Admin** and a password field. Visitors browse read-only; admin can tap the map to log.
 
 ## Build
 
@@ -82,4 +84,7 @@ Pushing to `main` runs [`.github/workflows/deploy-pages.yml`](.github/workflows/
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY` (anon / publishable key only)
    - `VITE_SITE_EMAIL` (admin email)
+   - `VITE_VISITOR_EMAIL` (shared visitor account email)
 3. Push `main`. Org site: `https://hkghostdive.github.io/`
+
+Rotate the visitor password in Supabase (Users → visitor → reset password) whenever you want to cut old shared access. Admin password stays on the admin user only.
