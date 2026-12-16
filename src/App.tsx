@@ -200,6 +200,14 @@ function App() {
     )
   }
 
+  function handleNewDiveLog(lat: number, lng: number) {
+    if (!canEdit) return
+    setNetDraft(null)
+    setDraft((current) =>
+      current ? { ...current, lat, lng } : { lat, lng },
+    )
+  }
+
   function handleDraftLocationChange(lat: number, lng: number) {
     setDraft((current) => (current ? { ...current, lat, lng } : current))
   }
@@ -273,6 +281,7 @@ function App() {
           onMarkerClick={handleMarkerClick}
           onGhostNetClick={handleGhostNetClick}
           onReportNet={handleReportNet}
+          onNewDiveLog={handleNewDiveLog}
           query={query}
           onQueryChange={setQuery}
           canEdit={canEdit}

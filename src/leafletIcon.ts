@@ -24,3 +24,16 @@ export const ghostNetMarkerIcon = L.divIcon({
   iconAnchor: [14, 40],
   popupAnchor: [0, -36],
 })
+
+/**
+ * Live GPS “you are here” — flat pulsing ring (not a pin/arrow).
+ * Distinct from blue dive-log pins and red ghost-net pins.
+ */
+export const userLocationMarkerIcon = L.divIcon({
+  className: 'user-location-marker',
+  html:
+    '<span class="user-location-pulse" aria-hidden="true"></span>' +
+    '<span class="user-location-dot" aria-hidden="true"></span>',
+  iconSize: [36, 36],
+  iconAnchor: [18, 18],
+})
