@@ -107,13 +107,18 @@ export function HongKongMap({
   const [userFix, setUserFix] = useState<GeoFix | null>(null)
   const [locateBusy, setLocateBusy] = useState(false)
   const [locateError, setLocateError] = useState<string | null>(null)
-  const [showLocateBar, setShowLocateBar] = useState(false)
-  const [flyRequestId, setFlyRequestId] = useState(0)
+  const [flyTarget, setFlyTarget] = useState<{
+    lat: number
+    lng: number
+    requestId: number
+  } | null>(null)
+  const [reportMenuOpen, setReportMenuOpen] = useState(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const toolbarRef = useRef<HTMLDivElement>(null)
   const shellRef = useRef<HTMLDivElement>(null)
   const mapCenterRef = useRef({ lat: 22.3193, lng: 114.1694 })
   const watchStopRef = useRef<(() => void) | null>(null)
+  const locateErrorTimerRef = useRef<number | null>(null)
 
   const handleCenterChange = useCallback((lat: number, lng: number) => {
     mapCenterRef.current = { lat, lng }
@@ -124,7 +129,25 @@ export function HongKongMap({
     watchStopRef.current = null
   }, [])
 
-  useEffect(() => () => stopWatching(), [stopWatching])
+  const clearLocateErrorSoon = useCallback(() => {
+    if (locateErrorTimerRef.current != null) {
+      window.clearTimeout(locateErrorTimerRef.current)
+    }
+    locateErrorTimerRef.current = window.setTimeout(() => {
+      setLocateError(null)
+      locateErrorTimerRef.current = null
+    }, 5000)
+  }, [])
+
+  useEffect(
+    () => () => {
+      stopWatching()
+      if (locateErrorTimerRef.current != null) {
+        window.clearTimeout(locateErrorTimerRef.current)
+      }
+    },
+    [stopWatching],
+  )
 
   useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus()
@@ -149,48 +172,77 @@ export function HongKongMap({
     const observer = new ResizeObserver(syncToolbarHeight)
     observer.observe(toolbar)
     return () => observer.disconnect()
-  }, [searchOpen, showLocateBar, locateError])
+  }, [searchOpen, locateError, reportMenuOpen])
 
   useEffect(() => {
-    if (activityOpen || netReportOpen) setWeatherOpen(false)
+    if (activityOpen || netReportOpen) {
+      setWeatherOpen(false)
+      setReportMenuOpen(false)
+    }
   }, [activityOpen, netReportOpen])
 
   function openWeather() {
     onDismissSheets?.()
     setSearchOpen(false)
+    setReportMenuOpen(false)
     setWeatherOpen(true)
+  }
+
+  function clearLocate() {
+    stopWatching()
+    setUserFix(null)
+    setFlyTarget(null)
+    setLocateError(null)
+    setReportMenuOpen(false)
+  }
+
+  function startReportAt(lat: number, lng: number) {
+    setWeatherOpen(false)
+    setSearchOpen(false)
+    setReportMenuOpen(false)
+    onReportNet(lat, lng)
   }
 
   function handleReportClick() {
     setWeatherOpen(false)
     setSearchOpen(false)
+    // When GPS is on, offer map-centre vs my location; otherwise use map centre.
+    if (userFix) {
+      setReportMenuOpen((open) => !open)
+      return
+    }
     const { lat, lng } = mapCenterRef.current
-    onReportNet(lat, lng)
-  }
-
-  function clearLocateUi() {
-    stopWatching()
-    setShowLocateBar(false)
-    setLocateError(null)
+    startReportAt(lat, lng)
   }
 
   async function handleLocateClick() {
     setWeatherOpen(false)
     setSearchOpen(false)
+    setReportMenuOpen(false)
+
+    // Second tap clears the GPS dot (no popup to dismiss).
+    if (userFix && !locateBusy) {
+      clearLocate()
+      return
+    }
+
     setLocateError(null)
     setLocateBusy(true)
 
     try {
       const fix = await getUserLocation()
       setUserFix(fix)
-      setShowLocateBar(true)
-      setFlyRequestId((n) => n + 1)
+      setFlyTarget((prev) => ({
+        lat: fix.lat,
+        lng: fix.lng,
+        requestId: (prev?.requestId ?? 0) + 1,
+      }))
       stopWatching()
       const watch = watchUserLocation(
         (next) => setUserFix(next),
         (err) => {
-          // Keep the last good fix; only surface a soft error.
           setLocateError(err.message)
+          clearLocateErrorSoon()
         },
       )
       watchStopRef.current = watch.stop
@@ -206,20 +258,20 @@ export function HongKongMap({
           ? `${message} ${t('locateWeChatTip')}`
           : message,
       )
-      setShowLocateBar(true)
+      clearLocateErrorSoon()
     } finally {
       setLocateBusy(false)
     }
   }
 
-  function handleReportFromLocate() {
+  function handleUserLocationClick() {
     if (!userFix) return
-    onReportNet(userFix.lat, userFix.lng)
-  }
-
-  function handleLogFromLocate() {
-    if (!userFix || !canEdit) return
-    onNewDiveLog(userFix.lat, userFix.lng)
+    if (canEdit) {
+      onNewDiveLog(userFix.lat, userFix.lng)
+      return
+    }
+    // Visitors: tapping the GPS dot starts a net report at that spot.
+    startReportAt(userFix.lat, userFix.lng)
   }
 
   return (
@@ -266,24 +318,57 @@ export function HongKongMap({
 
             <button
               type="button"
-              className={`map-fab map-fab-locate${showLocateBar && userFix ? ' is-on' : ''}`}
-              aria-pressed={Boolean(showLocateBar && userFix)}
+              className={`map-fab map-fab-locate${userFix ? ' is-on' : ''}`}
+              aria-pressed={Boolean(userFix)}
               aria-label={t('locateAria')}
+              title={userFix ? t('locateClearHint') : t('locateAria')}
               disabled={locateBusy}
               onClick={() => void handleLocateClick()}
             >
               {locateBusy ? t('locateBusy') : t('locateMe')}
             </button>
 
-            <button
-              type="button"
-              className={`map-fab map-fab-report${netReportOpen ? ' is-on' : ''}`}
-              aria-pressed={netReportOpen}
-              aria-label={t('reportNetAria')}
-              onClick={handleReportClick}
-            >
-              {t('reportNet')}
-            </button>
+            <div className="map-fab-report-wrap">
+              <button
+                type="button"
+                className={`map-fab map-fab-report${netReportOpen || reportMenuOpen ? ' is-on' : ''}`}
+                aria-pressed={netReportOpen}
+                aria-expanded={reportMenuOpen}
+                aria-haspopup="menu"
+                aria-label={t('reportNetAria')}
+                title={
+                  userFix ? t('reportNetGpsHint') : t('reportNetAria')
+                }
+                onClick={handleReportClick}
+              >
+                {t('reportNet')}
+              </button>
+              {reportMenuOpen && userFix && (
+                <div className="map-report-menu" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="map-report-menu-item"
+                    onClick={() =>
+                      startReportAt(userFix.lat, userFix.lng)
+                    }
+                  >
+                    {t('reportAtMyLocation')}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="map-report-menu-item"
+                    onClick={() => {
+                      const { lat, lng } = mapCenterRef.current
+                      startReportAt(lat, lng)
+                    }}
+                  >
+                    {t('reportAtMapCentre')}
+                  </button>
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
@@ -336,75 +421,10 @@ export function HongKongMap({
           </div>
         )}
 
-        {showLocateBar && (
-          <div className="locate-action-bar" role="region" aria-label={t('locateBarAria')}>
-            {userFix ? (
-              <>
-                <p className="locate-action-status">
-                  {t('locateHere')}
-                  {userFix.accuracyM != null
-                    ? ` · ±${Math.round(userFix.accuracyM)} m`
-                    : ''}
-                </p>
-                <p className="locate-action-hint">{t('locateNextHint')}</p>
-                <div className="locate-action-buttons">
-                  <button
-                    type="button"
-                    className="btn-secondary locate-action-btn"
-                    onClick={handleReportFromLocate}
-                  >
-                    {t('locateReportNet')}
-                  </button>
-                  {canEdit && (
-                    <button
-                      type="button"
-                      className="btn-primary locate-action-btn"
-                      onClick={handleLogFromLocate}
-                    >
-                      {t('locateNewLog')}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn-secondary locate-action-btn"
-                    onClick={clearLocateUi}
-                  >
-                    {t('locateDismiss')}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                {locateError && (
-                  <p className="locate-action-error" role="alert">
-                    {locateError}
-                  </p>
-                )}
-                <div className="locate-action-buttons">
-                  <button
-                    type="button"
-                    className="btn-secondary locate-action-btn"
-                    onClick={() => void handleLocateClick()}
-                    disabled={locateBusy}
-                  >
-                    {t('locateRetry')}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-secondary locate-action-btn"
-                    onClick={clearLocateUi}
-                  >
-                    {t('locateDismiss')}
-                  </button>
-                </div>
-              </>
-            )}
-            {userFix && locateError && (
-              <p className="locate-action-error locate-action-error-soft" role="status">
-                {locateError}
-              </p>
-            )}
-          </div>
+        {locateError && (
+          <p className="locate-toast" role="alert">
+            {locateError}
+          </p>
         )}
       </div>
 
@@ -438,12 +458,12 @@ export function HongKongMap({
 
         <MapCenterTracker onCenterChange={handleCenterChange} />
         <MapClickHandler onMapClick={onMapClick} />
-        {userFix && (
+        {flyTarget && (
           <MapFlyTo
-            lat={userFix.lat}
-            lng={userFix.lng}
+            lat={flyTarget.lat}
+            lng={flyTarget.lng}
             zoom={15}
-            requestId={flyRequestId}
+            requestId={flyTarget.requestId}
           />
         )}
 
@@ -464,7 +484,12 @@ export function HongKongMap({
             <Marker
               position={[userFix.lat, userFix.lng]}
               icon={userLocationMarkerIcon}
-              interactive={false}
+              eventHandlers={{
+                click: handleUserLocationClick,
+              }}
+              title={
+                canEdit ? t('locateTapForLog') : t('locateTapForReport')
+              }
             />
           </>
         )}
